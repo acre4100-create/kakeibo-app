@@ -324,11 +324,15 @@ function itemRow(page, item, isIncome) {
 function withdrawCard(t) {
   const bank = S.places[0];
   const keep = bank ? (t.byPlace[bank.id] || 0) : 0;
-  const v = t.income - keep;
+  const exact = t.income - keep;
+  // 小銭は引き出せないので1000円単位に切り捨て（端数は口座に残る）
+  const v = exact > 0 ? Math.floor(exact / 1000) * 1000 : exact;
+  const frac = exact - v;
   return h('div', { class: 'card withdraw' },
-    h('div', { class: 'lbl' }, '今月の引き出し額'),
+    h('div', { class: 'lbl' }, '今月の引き出し額（1000円単位）'),
     h('div', { class: 'big' + (v < 0 ? ' neg' : '') }, yen(v)),
-    h('div', { class: 'muted' }, `収入 ${yen(t.income)} − ${bank ? bank.name : '口座'} ${yen(keep)}`));
+    h('div', { class: 'muted' }, `収入 ${yen(t.income)} − ${bank ? bank.name : '口座'} ${yen(keep)} = ${yen(exact)}`),
+    frac ? h('div', { class: 'muted' }, `端数 ${yen(frac)} は${bank ? bank.name.replace(/に残す$/, '') : '口座'}に残ります`) : null);
 }
 
 function splitCard(page, t) {
