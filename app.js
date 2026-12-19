@@ -1,0 +1,651 @@
+'use strict';
+/*
+ * 家計簿 — データはこの端末の localStorage にだけ保存します。
+ * 外部への通信は一切行いません（CSP で connect-src 'none'）。
+ */
+
+const STORE_KEY = 'kakeibo.v1';
+const SCHEMA = 1;
+
+const PLACE_COLORS = ['#3a9d5d', '#e8892b', '#8e5cc7', '#555555', '#2f6fde', '#c94f7c', '#1f9aa8', '#b08d1a'];
+
+const CYCLE_TYPES = [
+  { id: 'monthly', label: '毎月' },
+  { id: 'odd', label: '奇数月' },
+  { id: 'even', label: '偶数月' },
+  { id: 'yearly', label: '年1回' },
+  { id: 'biennial', label: '2年に1回' },
+];
+
+/* ---------- helpers ---------- */
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
+const toInt = s => {
+  const v = parseInt(String(s).replace(/[^\d-]/g, ''), 10);
+  return Number.isFinite(v) ? v : 0;
+};
+const pageKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+const parseKey = k => { const [y, m] = k.split('-').map(Number); return { y, m }; };
+const pageLabel = k => { const { y, m } = parseKey(k); return `${y}年${m}月`; };
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') el.style.cssText = v; // CSPに合わせCSSOMで設定
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked' || k === 'selected' || k === 'disabled') el[k] = !!v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+/* ---------- state ---------- */
+
+function defaultState() {
+  const places = [
+    { id: 'ufj', name: 'UFJに残す', note: '引き落とし', color: PLACE_COLORS[0] },
+    { id: 'food', name: '食費財布', note: '', color: PLACE_COLORS[1] },
+    { id: 'save', name: '貯金財布', note: '', color: PLACE_COLORS[2] },
+    { id: 'wallet', name: '財布', note: 'お小遣い・現金払い', color: PLACE_COLORS[3] },
+  ];
+  const groups = [
+    { id: 'rent', name: '家賃' },
+    { id: 'util', name: '光熱費' },
+    { id: 'comm', name: '通信費' },
+    { id: 'hobby', name: '趣味サブスク' },
+    { id: 'biz', name: '事業' },
+    { id: 'life', name: '生活費' },
+    { id: 'saving', name: '貯金' },
+  ];
+  const t = (name, groupId, placeId, cycle = { type: 'monthly' }) =>
+    ({ id: uid(), kind: 'expense', name, amount: 0, groupId, placeId, cycle });
+  const templates = [
+    { id: uid(), kind: 'income', name: '給与', amount: 0, groupId: null, placeId: null, cycle: { type: 'monthly' } },
+    t('家賃', 'rent', 'ufj'),
+    t('電気', 'util', 'ufj'),
+    t('水道', 'util', 'ufj', { type: 'odd' }),
+    t('ガス', 'util', 'ufj'),
+    t('ウォーターサーバー', 'util', 'ufj'),
+    t('ケータイ', 'comm', 'ufj'),
+    t('アマプラ', 'hobby', 'ufj'),
+    t('YP', 'hobby', 'ufj'),
+    t('ジム会費', 'hobby', 'ufj'),
+    t('Claude', 'biz', 'ufj'),
+    t('VPSサーバー', 'biz', 'ufj'),
+    t('食費', 'life', 'food'),
+    t('日用品', 'life', 'ufj'),
+    t('交通費', 'life', 'ufj'),
+    t('美容院', 'life', 'wallet', { type: 'even' }),
+    t('更新料貯え', 'saving', 'save'),
+    t('貯金', 'saving', 'save'),
+  ];
+  return {
+    schema: SCHEMA,
+    settings: { payday: 25, remainderPlaceId: 'wallet' },
+    places, groups, templates,
+    pages: {},
+    ui: { current: null, tab: 'month', closed: {} },
+  };
+}
+
+let S = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return defaultState();
+    const s = JSON.parse(raw);
+    if (!s || s.schema !== SCHEMA) return defaultState();
+    s.ui = Object.assign({ current: null, tab: 'month', closed: {} }, s.ui || {});
+    return s;
+  } catch (e) {
+    console.error(e);
+    return defaultState();
+  }
+}
+function save() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(S));
+}
+
+const place = id => S.places.find(p => p.id === id);
+const group = id => S.groups.find(g => g.id === id);
+
+function cycleMatches(cycle, y, m) {
+  switch (cycle && cycle.type) {
+    case 'odd': return m % 2 === 1;
+    case 'even': return m % 2 === 0;
+    case 'yearly': return m === Number(cycle.month);
+    case 'biennial': return m === Number(cycle.month) && Math.abs(y - Number(cycle.year)) % 2 === 0;
+    default: return true;
+  }
+}
+function cycleLabel(c) {
+  if (!c) return '毎月';
+  switch (c.type) {
+    case 'odd': return '奇数月';
+    case 'even': return '偶数月';
+    case 'yearly': return `年1回・${c.month}月`;
+    case 'biennial': return `2年に1回・${c.month}月（次は${c.year}年〜）`;
+    default: return '毎月';
+  }
+}
+
+function periodText(key) {
+  const { y, m } = parseKey(key);
+  const pd = Number(S.settings.payday) || 25;
+  const end = new Date(y, m, pd - 1); // 翌月 (pd-1) 日。pd=1 のときは当月末
+  return `${m}/${pd} 〜 ${end.getMonth() + 1}/${end.getDate()}`;
+}
+
+/* ---------- page ops ---------- */
+
+function createPage(y, m, carryAmounts) {
+  const key = pageKey(y, m);
+  if (S.pages[key]) return key;
+  const prevKey = Object.keys(S.pages).filter(k => k < key).sort().pop();
+  const prev = prevKey ? S.pages[prevKey] : null;
+  const items = S.templates
+    .filter(t => cycleMatches(t.cycle, y, m))
+    .map(t => {
+      let amount = t.amount;
+      if (carryAmounts && prev) {
+        const p = prev.items.find(i => i.templateId === t.id);
+        if (p) amount = p.amount;
+      }
+      return {
+        id: uid(), templateId: t.id, kind: t.kind, name: t.name, amount,
+        groupId: t.groupId, placeId: t.placeId, cycleLabel: cycleLabel(t.cycle),
+        done: false, doneAt: null,
+      };
+    });
+  S.pages[key] = { key, createdAt: new Date().toISOString(), items };
+  return key;
+}
+
+function totals(page) {
+  const income = page.items.filter(i => i.kind === 'income').reduce((a, i) => a + i.amount, 0);
+  const exps = page.items.filter(i => i.kind === 'expense');
+  const expense = exps.reduce((a, i) => a + i.amount, 0);
+  const unpaid = exps.filter(i => !i.done).reduce((a, i) => a + i.amount, 0);
+  const unpaidCount = exps.filter(i => !i.done).length;
+  const byPlace = {};
+  for (const i of exps) byPlace[i.placeId || ''] = (byPlace[i.placeId || ''] || 0) + i.amount;
+  return { income, expense, rest: income - expense, unpaid, unpaidCount, byPlace };
+}
+
+function currentPage() {
+  const k = S.ui.current;
+  return k && S.pages[k] ? S.pages[k] : null;
+}
+
+function ensureCurrent() {
+  if (currentPage()) return;
+  const keys = Object.keys(S.pages).sort();
+  S.ui.current = keys.length ? keys[keys.length - 1] : null;
+}
+
+/* ---------- rendering ---------- */
+
+const $view = document.getElementById('view');
+const $top = document.getElementById('top');
+const $dlg = document.getElementById('dlg');
+
+function render() {
+  ensureCurrent();
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
+  $view.replaceChildren();
+  $view.classList.toggle('single', S.ui.tab !== 'month');
+  renderTop();
+  ({ month: renderMonth, split: renderSplit, pages: renderPages, settings: renderSettings })[S.ui.tab]();
+}
+
+function renderTop() {
+  const keys = Object.keys(S.pages).sort().reverse();
+  const titles = { month: null, split: null, pages: 'ページ', settings: '設定' };
+  $top.replaceChildren();
+  if (titles[S.ui.tab]) {
+    $top.append(h('h1', null, titles[S.ui.tab]));
+    return;
+  }
+  if (!keys.length) {
+    $top.append(h('h1', null, '家計簿'));
+    return;
+  }
+  const sel = h('select', {
+    class: 'pagesel', 'aria-label': 'ページを選ぶ',
+    onchange: e => { S.ui.current = e.target.value; save(); render(); },
+  }, keys.map(k => h('option', { value: k, selected: k === S.ui.current }, pageLabel(k) + 'の支払い')));
+  $top.append(h('h1', null, sel), h('div', { class: 'period' }, '期間 ' + periodText(S.ui.current)));
+}
+
+function noPage() {
+  $view.classList.add('single');
+  $view.append(h('div', { class: 'empty' },
+    h('p', null, 'まだページがありません。'),
+    h('button', { class: 'btn primary', type: 'button', onclick: openNewPage }, '＋ 新しいページを作る')));
+}
+
+function renderMonth() {
+  const page = currentPage();
+  if (!page) return noPage();
+  const t = totals(page);
+
+  const left = h('div', { class: 'main' });
+  const right = h('div', { class: 'side' });
+
+  // summary
+  right.append(h('div', { class: 'card summary' },
+    h('div', null, h('div', { class: 'lbl' }, '今月の余り'), h('div', { class: 'big' + (t.rest < 0 ? ' neg' : '') }, yen(t.rest))),
+    h('div', null, h('div', { class: 'lbl' }, `未払い（${t.unpaidCount}件）`), h('div', { class: 'big' }, yen(t.unpaid))),
+    h('div', null, h('div', { class: 'lbl' }, '収入'), h('div', null, yen(t.income))),
+    h('div', null, h('div', { class: 'lbl' }, '支出'), h('div', null, yen(t.expense))),
+  ));
+  right.append(splitCard(page, t));
+
+  // income
+  const incomes = page.items.filter(i => i.kind === 'income');
+  left.append(h('div', { class: 'sectiontitle' }, '収入'));
+  left.append(h('div', { class: 'card group' }, h('div', { class: 'rows' }, incomes.map(i => itemRow(page, i, true)))));
+
+  // expense groups
+  left.append(h('div', { class: 'sectiontitle' }, '支出'));
+  const exps = page.items.filter(i => i.kind === 'expense');
+  const groupIds = [...S.groups.map(g => g.id), ...new Set(exps.map(i => i.groupId).filter(id => !group(id)))];
+  for (const gid of groupIds) {
+    const its = exps.filter(i => (i.groupId || null) === (gid || null));
+    if (!its.length) continue;
+    left.append(groupCard(page, gid, its));
+  }
+  const ungrouped = exps.filter(i => !i.groupId);
+  if (ungrouped.length) left.append(groupCard(page, null, ungrouped));
+
+  left.append(h('div', { class: 'btnrow' },
+    h('button', { class: 'btn', type: 'button', onclick: () => openItemDialog(page, null, 'expense') }, '＋ 今月だけの支出'),
+    h('button', { class: 'btn', type: 'button', onclick: () => openItemDialog(page, null, 'income') }, '＋ 今月だけの収入'),
+  ));
+
+  $view.append(left, right);
+}
+
+function groupCard(page, gid, its) {
+  const g = group(gid);
+  const name = g ? g.name : 'その他';
+  const key = page.key + ':' + (gid || '_');
+  const closed = !!S.ui.closed[gid || '_'];
+  const sum = its.reduce((a, i) => a + i.amount, 0);
+  const doneCount = its.filter(i => i.done).length;
+  const card = h('div', { class: 'card group' + (closed ? ' closed' : ''), 'data-key': key });
+  card.append(h('button', {
+    class: 'grouphead', type: 'button', 'aria-expanded': String(!closed),
+    onclick: () => { S.ui.closed[gid || '_'] = !closed; save(); render(); },
+  },
+    h('span', null, h('span', { class: 'caret' }, '▾'), ' ', name, h('span', { class: 'gcount' }, `${doneCount}/${its.length} 済`)),
+    h('span', { class: 'gsum' }, yen(sum))));
+  card.append(h('div', { class: 'rows' }, its.map(i => itemRow(page, i, false))));
+  return card;
+}
+
+function itemRow(page, item, isIncome) {
+  const p = place(item.placeId);
+  const amt = h('input', {
+    class: 'amt', inputmode: 'numeric', type: 'text', value: item.amount ? item.amount.toLocaleString('ja-JP') : '',
+    placeholder: '¥0', 'aria-label': item.name + 'の金額',
+    onfocus: e => { e.target.value = item.amount ? String(item.amount) : ''; e.target.select(); },
+    onblur: e => { item.amount = toInt(e.target.value); save(); render(); },
+    onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
+  });
+  const tags = [];
+  if (p) tags.push(p.name);
+  if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel);
+  if (!item.templateId) tags.push('今月だけ');
+  return h('div', { class: 'row' + (item.done ? ' done' : '') },
+    isIncome ? null : h('button', {
+      class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
+      onclick: () => { item.done = !item.done; item.doneAt = item.done ? new Date().toISOString() : null; save(); render(); },
+    }, item.done ? '✓' : ''),
+    p ? h('span', { class: 'dot', style: `background:${p.color}` }) : null,
+    h('div', { class: 'name' }, item.name, tags.length ? h('span', { class: 'tag' }, tags.join('・')) : null),
+    amt,
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => openItemDialog(page, item) }, '…'),
+  );
+}
+
+function splitCard(page, t) {
+  const card = h('div', { class: 'card' });
+  card.append(h('div', { class: 'muted', style: 'margin-bottom:4px' }, '給料日の振り分け'));
+  const remId = S.settings.remainderPlaceId;
+  for (const p of S.places) {
+    let v = t.byPlace[p.id] || 0;
+    const extra = p.id === remId ? t.rest : 0;
+    if (!v && !extra) continue;
+    card.append(h('div', { class: 'splitrow' },
+      h('span', { class: 'dot', style: `background:${p.color}` }),
+      h('div', { class: 'name' }, p.name,
+        p.id === remId && extra ? h('small', null, `支出 ${yen(v)} ＋ 余り ${yen(extra)}`) : (p.note ? h('small', null, p.note) : null)),
+      h('div', { class: 'val' + (v + extra < 0 ? ' neg' : '') }, yen(v + extra))));
+  }
+  if (t.byPlace['']) {
+    card.append(h('div', { class: 'splitrow' }, h('div', { class: 'name' }, '置き場所なし'), h('div', { class: 'val' }, yen(t.byPlace['']))));
+  }
+  return card;
+}
+
+function renderSplit() {
+  const page = currentPage();
+  if (!page) return noPage();
+  const t = totals(page);
+  $view.append(splitCard(page, t));
+  const ufj = S.places[0];
+  if (ufj) {
+    $view.append(h('p', { class: 'note' },
+      `給料日に「${ufj.name}」の金額を口座に残し、残りを各財布・置き場所へ移します。今月の余りは設定で選んだ「${place(S.settings.remainderPlaceId)?.name || '—'}」に足しています。`));
+  }
+  // per place breakdown
+  for (const p of S.places) {
+    const its = page.items.filter(i => i.kind === 'expense' && i.placeId === p.id);
+    if (!its.length) continue;
+    $view.append(h('div', { class: 'sectiontitle' }, h('span', { class: 'dot', style: `background:${p.color};margin-right:6px` }), p.name));
+    $view.append(h('div', { class: 'card group' }, h('div', { class: 'rows' },
+      its.map(i => h('div', { class: 'row' + (i.done ? ' done' : '') },
+        h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
+        h('div', { class: 'amt' }, yen(i.amount)))))));
+  }
+}
+
+function renderPages() {
+  $view.append(h('button', { class: 'btn primary block', type: 'button', onclick: openNewPage }, '＋ 新しいページを作る'));
+  const keys = Object.keys(S.pages).sort().reverse();
+  if (!keys.length) {
+    $view.append(h('div', { class: 'empty' }, 'まだページがありません。'));
+    return;
+  }
+  const card = h('div', { class: 'card', style: 'margin-top:12px' });
+  for (const k of keys) {
+    const t = totals(S.pages[k]);
+    card.append(h('div', { class: 'listrow' + (k === S.ui.current ? ' current' : '') },
+      h('div', { class: 'name' }, pageLabel(k), h('small', null, `余り ${yen(t.rest)}・未払い ${t.unpaidCount}件`)),
+      h('button', { class: 'btn', type: 'button', onclick: () => { S.ui.current = k; S.ui.tab = 'month'; save(); render(); } }, '開く'),
+      h('button', { class: 'btn danger', type: 'button', onclick: () => deletePage(k) }, '削除')));
+  }
+  $view.append(card);
+}
+
+function deletePage(k) {
+  if (!confirm(`${pageLabel(k)}のページを削除します。元に戻せません。よろしいですか？`)) return;
+  delete S.pages[k];
+  if (S.ui.current === k) S.ui.current = null;
+  save(); render();
+}
+
+/* ---------- settings ---------- */
+
+function renderSettings() {
+  // payday
+  const pd = h('input', { type: 'number', min: '1', max: '28', value: S.settings.payday, inputmode: 'numeric' });
+  pd.addEventListener('change', () => {
+    S.settings.payday = Math.min(28, Math.max(1, toInt(pd.value) || 25));
+    save(); render();
+  });
+  const rem = h('select', null, S.places.map(p => h('option', { value: p.id, selected: p.id === S.settings.remainderPlaceId }, p.name)));
+  rem.addEventListener('change', () => { S.settings.remainderPlaceId = rem.value; save(); });
+  $view.append(h('div', { class: 'card' },
+    h('label', { class: 'field' }, h('span', null, '給料日（毎月◯日）'), pd),
+    h('label', { class: 'field' }, h('span', null, '今月の余りを置く場所'), rem)));
+
+  // templates
+  $view.append(h('div', { class: 'sectiontitle' }, '固定の収入・支出（新しいページを作るときのひな形）'));
+  const tcard = h('div', { class: 'card' });
+  const sorted = [...S.templates].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'income' ? -1 : 1));
+  for (const t of sorted) {
+    const p = place(t.placeId);
+    tcard.append(h('div', { class: 'listrow' },
+      p ? h('span', { class: 'dot', style: `background:${p.color}` }) : h('span', { class: 'dot' }),
+      h('div', { class: 'name' }, t.name,
+        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), yen(t.amount)].join('・'))),
+      h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(t) }, '編集')));
+  }
+  $view.append(tcard, h('div', { class: 'btnrow' },
+    h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(null, 'expense') }, '＋ 支出を追加'),
+    h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(null, 'income') }, '＋ 収入を追加')));
+  $view.append(h('p', { class: 'note' }, 'ひな形を変えても、作成済みのページは変わりません。今のページにも反映したいときは、ページを削除して作り直すか、ページ上で金額を直してください。'));
+
+  // groups
+  $view.append(h('div', { class: 'sectiontitle' }, 'グループ'));
+  const gcard = h('div', { class: 'card' });
+  S.groups.forEach((g, idx) => gcard.append(nameRow(g, idx, S.groups, 'グループ', id => S.templates.some(t => t.groupId === id))));
+  $view.append(gcard, h('div', { class: 'btnrow' },
+    h('button', { class: 'btn', type: 'button', onclick: () => { const n = prompt('グループ名'); if (n && n.trim()) { S.groups.push({ id: uid(), name: n.trim() }); save(); render(); } } }, '＋ グループを追加')));
+
+  // places
+  $view.append(h('div', { class: 'sectiontitle' }, '置き場所（口座・財布・タンス預金など）'));
+  const pcard = h('div', { class: 'card' });
+  S.places.forEach((p, idx) => pcard.append(nameRow(p, idx, S.places, '置き場所', id => S.templates.some(t => t.placeId === id) || S.settings.remainderPlaceId === id)));
+  $view.append(pcard, h('div', { class: 'btnrow' },
+    h('button', { class: 'btn', type: 'button', onclick: () => {
+      const n = prompt('置き場所の名前（例: タンス預金、楽天銀行）');
+      if (n && n.trim()) { S.places.push({ id: uid(), name: n.trim(), note: '', color: PLACE_COLORS[S.places.length % PLACE_COLORS.length] }); save(); render(); }
+    } }, '＋ 置き場所を追加')));
+  $view.append(h('p', { class: 'note' }, 'いちばん上の置き場所が「給料日に口座に残す額」として振り分け画面の説明に使われます。'));
+
+  // backup
+  $view.append(h('div', { class: 'sectiontitle' }, 'バックアップ'));
+  const file = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
+  file.addEventListener('change', () => importBackup(file.files[0]));
+  $view.append(h('div', { class: 'card' },
+    h('p', { class: 'note', style: 'margin-top:0' }, 'データはこの端末の中にだけあります。Safariの履歴・Webサイトデータを消すと消えるので、月に1回くらい書き出して「ファイル」アプリのiCloud Driveに保存してください。'),
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn primary', type: 'button', onclick: exportBackup }, '書き出す'),
+      h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '読み込む'),
+      file)));
+  $view.append(h('p', { class: 'note' }, 'このアプリは外部と通信しません。'));
+}
+
+function nameRow(obj, idx, arr, label, inUse) {
+  const move = d => { const j = idx + d; if (j < 0 || j >= arr.length) return; [arr[idx], arr[j]] = [arr[j], arr[idx]]; save(); render(); };
+  return h('div', { class: 'listrow' },
+    obj.color ? h('span', { class: 'dot', style: `background:${obj.color}` }) : null,
+    h('div', { class: 'name' }, obj.name, obj.note ? h('small', null, obj.note) : null),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': '下へ', onclick: () => move(1) }, '↓'),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': '名前を変える', onclick: () => {
+      const n = prompt(`${label}の名前`, obj.name); if (n && n.trim()) { obj.name = n.trim(); save(); render(); }
+    } }, '✎'),
+    h('button', { class: 'iconbtn', type: 'button', 'aria-label': '削除', onclick: () => {
+      if (inUse(obj.id)) { alert(`この${label}を使っている項目があるため削除できません。先に項目の${label}を変えてください。`); return; }
+      if (confirm(`「${obj.name}」を削除しますか？`)) { arr.splice(idx, 1); save(); render(); }
+    } }, '✕'));
+}
+
+/* ---------- dialogs ---------- */
+
+function openDialog(content) {
+  $dlg.replaceChildren(h('div', { class: 'dlgbody' }, content));
+  $dlg.showModal();
+}
+function closeDialog() { $dlg.close(); }
+$dlg.addEventListener('click', e => { if (e.target === $dlg) closeDialog(); });
+
+function openNewPage() {
+  const now = new Date();
+  // 既存ページの次の月、なければ今月
+  const keys = Object.keys(S.pages).sort();
+  let y = now.getFullYear(), m = now.getMonth() + 1;
+  if (keys.length) {
+    const last = parseKey(keys[keys.length - 1]);
+    y = last.m === 12 ? last.y + 1 : last.y; m = last.m === 12 ? 1 : last.m + 1;
+  }
+  const ys = h('select', null, Array.from({ length: 7 }, (_, i) => now.getFullYear() - 2 + i).map(v => h('option', { value: v, selected: v === y }, v + '年')));
+  const ms = h('select', null, Array.from({ length: 12 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === m }, v + '月')));
+  const carry = h('input', { type: 'checkbox', checked: keys.length > 0 });
+  const preview = h('div', { class: 'note' });
+  const upd = () => {
+    const yy = Number(ys.value), mm = Number(ms.value);
+    const its = S.templates.filter(t => cycleMatches(t.cycle, yy, mm) && t.cycle?.type !== 'monthly');
+    const exists = S.pages[pageKey(yy, mm)];
+    preview.textContent = exists ? 'このページはもうあります。作成すると開きます。'
+      : its.length ? `この月だけ出る項目: ${its.map(t => t.name).join('、')}` : 'この月だけ出る項目はありません。';
+  };
+  ys.addEventListener('change', upd); ms.addEventListener('change', upd); upd();
+  openDialog([
+    h('h2', null, '新しいページ'),
+    h('div', { class: 'inline' }, h('label', { class: 'field' }, h('span', null, '年'), ys), h('label', { class: 'field' }, h('span', null, '月'), ms)),
+    h('label', { class: 'field', style: 'display:flex;gap:8px;align-items:center' }, carry, h('span', { style: 'margin:0;font-size:14px;color:inherit' }, '前のページの金額を引き継ぐ')),
+    preview,
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        const k = createPage(Number(ys.value), Number(ms.value), carry.checked);
+        S.ui.current = k; S.ui.tab = 'month'; save(); closeDialog(); render();
+      } }, '作成'),
+      h('button', { class: 'btn', type: 'button', onclick: closeDialog }, 'キャンセル')),
+  ]);
+}
+
+function selectFrom(list, value, emptyLabel) {
+  return h('select', null,
+    emptyLabel ? h('option', { value: '' }, emptyLabel) : null,
+    list.map(x => h('option', { value: x.id, selected: x.id === value }, x.name)));
+}
+
+// ページ上の1項目（今月だけの項目の追加も）
+function openItemDialog(page, item, kind) {
+  const isNew = !item;
+  const it = item || { id: uid(), templateId: null, kind, name: '', amount: 0, groupId: null, placeId: kind === 'expense' ? (S.places[0]?.id || null) : null, cycleLabel: null, done: false, doneAt: null };
+  const name = h('input', { type: 'text', value: it.name, placeholder: '例: 冠婚葬祭' });
+  const amt = h('input', { type: 'text', inputmode: 'numeric', value: it.amount || '', placeholder: '0' });
+  const gs = selectFrom(S.groups, it.groupId, 'グループなし');
+  const ps = selectFrom(S.places, it.placeId, '置き場所なし');
+  const isExp = it.kind === 'expense';
+  openDialog([
+    h('h2', null, isNew ? (isExp ? '今月だけの支出' : '今月だけの収入') : `${pageLabel(page.key)}の項目`),
+    h('label', { class: 'field' }, h('span', null, '名前'), name),
+    h('label', { class: 'field' }, h('span', null, '金額（円）'), amt),
+    isExp ? h('label', { class: 'field' }, h('span', null, 'グループ'), gs) : null,
+    isExp ? h('label', { class: 'field' }, h('span', null, '置き場所'), ps) : null,
+    !isNew && it.templateId ? h('p', { class: 'note' }, 'ここでの変更はこのページだけに反映されます。毎月の設定は「設定」から変えられます。') : null,
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        if (!name.value.trim()) { name.focus(); return; }
+        it.name = name.value.trim(); it.amount = toInt(amt.value);
+        if (isExp) { it.groupId = gs.value || null; it.placeId = ps.value || null; }
+        if (isNew) page.items.push(it);
+        save(); closeDialog(); render();
+      } }, '保存'),
+      !isNew ? h('button', { class: 'btn danger', type: 'button', onclick: () => {
+        if (!confirm(`「${it.name}」をこのページから削除しますか？`)) return;
+        page.items = page.items.filter(x => x.id !== it.id); save(); closeDialog(); render();
+      } }, 'このページから削除') : null,
+      h('button', { class: 'btn', type: 'button', onclick: closeDialog }, 'キャンセル')),
+  ]);
+}
+
+// ひな形（固定の収入・支出）
+function openTemplateDialog(t, kind) {
+  const isNew = !t;
+  const now = new Date();
+  const tp = t ? JSON.parse(JSON.stringify(t)) : { id: uid(), kind, name: '', amount: 0, groupId: S.groups[0]?.id || null, placeId: kind === 'expense' ? (S.places[0]?.id || null) : null, cycle: { type: 'monthly' } };
+  const isExp = tp.kind === 'expense';
+  const name = h('input', { type: 'text', value: tp.name, placeholder: isExp ? '例: ドメイン料' : '例: 副業' });
+  const amt = h('input', { type: 'text', inputmode: 'numeric', value: tp.amount || '', placeholder: '0' });
+  const gs = selectFrom(S.groups, tp.groupId, 'グループなし');
+  const ps = selectFrom(S.places, tp.placeId, '置き場所なし');
+  const monthSel = h('select', null, Array.from({ length: 12 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.month || now.getMonth() + 1) }, v + '月')));
+  const yearSel = h('select', null, Array.from({ length: 6 }, (_, i) => now.getFullYear() + i - 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.year || now.getFullYear()) }, v + '年')));
+  const monthField = h('label', { class: 'field' }, h('span', null, '何月'), monthSel);
+  const yearField = h('label', { class: 'field' }, h('span', null, '次に払う年'), yearSel);
+  const seg = h('div', { class: 'seg' });
+  const drawSeg = () => {
+    seg.replaceChildren(...CYCLE_TYPES.map(c => h('button', {
+      type: 'button', class: tp.cycle.type === c.id ? 'on' : '',
+      onclick: () => { tp.cycle.type = c.id; drawSeg(); },
+    }, c.label)));
+    monthField.style.display = ['yearly', 'biennial'].includes(tp.cycle.type) ? '' : 'none';
+    yearField.style.display = tp.cycle.type === 'biennial' ? '' : 'none';
+  };
+  drawSeg();
+  openDialog([
+    h('h2', null, isNew ? (isExp ? '固定の支出を追加' : '固定の収入を追加') : '固定項目を編集'),
+    h('label', { class: 'field' }, h('span', null, '名前'), name),
+    h('label', { class: 'field' }, h('span', null, 'いつもの金額（円）'), amt),
+    isExp ? h('label', { class: 'field' }, h('span', null, 'グループ'), gs) : null,
+    isExp ? h('label', { class: 'field' }, h('span', null, '置き場所'), ps) : null,
+    h('div', { class: 'field' }, h('span', null, '出る月'), seg),
+    h('div', { class: 'inline' }, monthField, yearField),
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        if (!name.value.trim()) { name.focus(); return; }
+        tp.name = name.value.trim(); tp.amount = toInt(amt.value);
+        if (isExp) { tp.groupId = gs.value || null; tp.placeId = ps.value || null; }
+        const c = { type: tp.cycle.type };
+        if (['yearly', 'biennial'].includes(c.type)) c.month = Number(monthSel.value);
+        if (c.type === 'biennial') c.year = Number(yearSel.value);
+        tp.cycle = c;
+        if (isNew) S.templates.push(tp);
+        else Object.assign(t, tp);
+        save(); closeDialog(); render();
+      } }, '保存'),
+      !isNew ? h('button', { class: 'btn danger', type: 'button', onclick: () => {
+        if (!confirm(`「${t.name}」を固定項目から削除しますか？（作成済みのページには残ります）`)) return;
+        S.templates = S.templates.filter(x => x.id !== t.id); save(); closeDialog(); render();
+      } }, '削除') : null,
+      h('button', { class: 'btn', type: 'button', onclick: closeDialog }, 'キャンセル')),
+  ]);
+}
+
+/* ---------- backup ---------- */
+
+async function exportBackup() {
+  const data = JSON.stringify({ ...S, exportedAt: new Date().toISOString() }, null, 2);
+  const d = new Date();
+  const fname = `kakeibo-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  const file = new File([data], fname, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: fname }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: fname });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function importBackup(f) {
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const s = JSON.parse(r.result);
+      if (!s || s.schema !== SCHEMA || !Array.isArray(s.templates) || typeof s.pages !== 'object') throw new Error('形式が違います');
+      if (!confirm('今のデータを、このバックアップで置き換えます。よろしいですか？')) return;
+      delete s.exportedAt;
+      S = s; S.ui = Object.assign({ current: null, tab: 'month', closed: {} }, S.ui || {});
+      save(); render();
+      alert('読み込みました。');
+    } catch (e) {
+      alert('読み込めませんでした: ' + e.message);
+    }
+  };
+  r.readAsText(f);
+}
+
+/* ---------- boot ---------- */
+
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
+  S.ui.tab = b.dataset.tab; save(); render(); window.scrollTo(0, 0);
+}));
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+render();

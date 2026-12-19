@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<meta name="theme-color" content="#f6f6f3">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; manifest-src 'self'">
+<title>家計簿</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="view"></main>
+<nav id="tabs">
+  <button data-tab="month" type="button"><span class="ti">▦</span>今月</button>
+  <button data-tab="split" type="button"><span class="ti">⇉</span>振り分け</button>
+  <button data-tab="pages" type="button"><span class="ti">☰</span>ページ</button>
+  <button data-tab="settings" type="button"><span class="ti">⚙</span>設定</button>
+</nav>
+<dialog id="dlg"></dialog>
+<script src="app.js"></script>
+</body>
+</html>
