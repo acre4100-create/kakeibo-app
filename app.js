@@ -250,6 +250,7 @@ function renderMonth() {
     h('div', null, h('div', { class: 'lbl' }, '収入'), h('div', null, yen(t.income))),
     h('div', null, h('div', { class: 'lbl' }, '支出'), h('div', null, yen(t.expense))),
   ));
+  right.append(withdrawCard(t));
   right.append(splitCard(page, t));
 
   // income
@@ -320,6 +321,16 @@ function itemRow(page, item, isIncome) {
   );
 }
 
+function withdrawCard(t) {
+  const bank = S.places[0];
+  const keep = bank ? (t.byPlace[bank.id] || 0) : 0;
+  const v = t.income - keep;
+  return h('div', { class: 'card withdraw' },
+    h('div', { class: 'lbl' }, '今月の引き出し額'),
+    h('div', { class: 'big' + (v < 0 ? ' neg' : '') }, yen(v)),
+    h('div', { class: 'muted' }, `収入 ${yen(t.income)} − ${bank ? bank.name : '口座'} ${yen(keep)}`));
+}
+
 function splitCard(page, t) {
   const card = h('div', { class: 'card' });
   card.append(h('div', { class: 'muted', style: 'margin-bottom:4px' }, '給料日の振り分け'));
@@ -344,6 +355,7 @@ function renderSplit() {
   const page = currentPage();
   if (!page) return noPage();
   const t = totals(page);
+  $view.append(withdrawCard(t));
   $view.append(splitCard(page, t));
   const ufj = S.places[0];
   if (ufj) {
