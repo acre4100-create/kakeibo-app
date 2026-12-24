@@ -149,9 +149,10 @@ function renderDay(d) {
     ...d.todos.map(todoRow),
   ];
   if (isPayday(selected)) rows.push(paydayRow());
-  for (const [title, list] of [['引き落とし', d.paid.filter(p => p.debit)], ['支払い済みにしたもの', d.paid.filter(p => !p.debit)]]) {
+  for (const [title, kind] of [['引き落とし', 'debit'], ['決済', 'once'], ['支払い済みにしたもの', 'paid']]) {
+    const list = d.paid.filter(p => p.kind === kind);
     if (!list.length) continue;
-    const names = list.map(p => p.name + (p.debit && p.done ? '（済）' : '')).join('、');
+    const names = list.map(p => p.name + (p.kind !== 'paid' && p.done ? '（済）' : '')).join('、');
     rows.push(linkRow('yen', `${title} ${list.length}件`, names, yen(list.reduce((a, p) => a + p.amount, 0)),
       () => { kakeibo.openPage(list[0].page); app.go('kakeibo'); }));
   }

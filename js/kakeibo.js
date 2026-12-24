@@ -126,6 +126,8 @@ const templateOf = item => S.templates.find(t => t.id === item.templateId);
 // 引き落とし日（1〜31、なければ null）。固定の項目は毎月の設定を見るので、作成済みのページにも効く
 const debitDay = item => (templateOf(item) || item).day || null;
 const EXACT = [['', '次の平日'], ['1', '日付どおり']]; // 土日祝に重なったとき。exact が無い項目は「次の平日」
+// 今月だけの項目は、口座からの引き落としより買い物が多いので「決済」と呼ぶ
+const isOnce = item => !item.templateId;
 const dayLabel = day => (day >= 31 ? '月末' : `${day}日`);
 // ページの期間（給料日〜翌月の給料日の前日）の中で、その日にあたる日付。ない日は月末に寄せる
 function debitDate(key, { day, exact }) {
@@ -143,7 +145,7 @@ export function payments(upcoming) {
   const list = Object.entries(S.pages).flatMap(([page, p]) => p.items.filter(i => i.kind === 'expense').map(i => {
     const day = debitDay(i);
     const date = day ? debitDate(page, templateOf(i) || i) : i.done && i.doneAt ? dayKey(new Date(i.doneAt)) : null;
-    return { name: i.name, amount: i.amount, done: !!i.done, debit: !!day, date, page };
+    return { name: i.name, amount: i.amount, done: !!i.done, kind: !day ? 'paid' : isOnce(i) ? 'once' : 'debit', date, page };
   }));
   const thisMonth = dayKey(new Date()).slice(0, 7);
   for (const page of upcoming) {
@@ -151,7 +153,7 @@ export function payments(upcoming) {
     const { y, m } = parseKey(page);
     for (const t of S.templates) {
       if (t.kind !== 'expense' || !t.day || !cycleMatches(t.cycle, y, m)) continue;
-      list.push({ name: t.name, amount: t.amount, done: false, debit: true, date: debitDate(page, t), page });
+      list.push({ name: t.name, amount: t.amount, done: false, kind: 'debit', date: debitDate(page, t), page });
     }
   }
   return list.filter(i => i.date);
@@ -376,7 +378,7 @@ function itemRow(page, item, isIncome) {
     onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
   });
   const tags = [];
-  if (debitDay(item)) tags.push(`${dayLabel(debitDay(item))}引落`);
+  if (debitDay(item)) tags.push(dayLabel(debitDay(item)) + (isOnce(item) ? '決済' : '引落'));
   if (p) tags.push(p.name);
   // 1段に収めるため、「2年に1回・3月（次は…）」は「2年に1回」だけにする
   if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel.split('・')[0]);
@@ -609,17 +611,19 @@ function selectFrom(list, value, emptyLabel) {
     list.map(x => h('option', { value: x.id, selected: x.id === value }, x.name)));
 }
 
-// 引き落とし日の入力欄。target は固定の項目か、今月だけの項目
-function debitFields(target) {
+// 引き落とし日（今月だけの項目なら決済日）の入力欄
+function debitFields(target, once) {
+  // 決済日は、はじめは「日付どおり」にしておく。日付を入れてある項目は、選んだとおりに出す
+  const isExact = once && !target.day ? true : !!target.exact;
   const day = h('select', null,
     h('option', { value: '' }, 'なし'),
     Array.from({ length: 31 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === target.day }, dayLabel(v))));
-  const exact = h('select', null, EXACT.map(([v, name]) => h('option', { value: v, selected: !!v === !!target.exact }, name)));
+  const exact = h('select', null, EXACT.map(([v, name]) => h('option', { value: v, selected: !!v === isExact }, name)));
   const exactField = h('label', { class: 'field' }, h('span', null, '土日祝なら'), exact);
   const upd = () => { exactField.style.display = day.value ? '' : 'none'; };
   day.addEventListener('change', upd); upd();
   return {
-    node: h('div', { class: 'inline' }, h('label', { class: 'field' }, h('span', null, '引き落とし日'), day), exactField),
+    node: h('div', { class: 'inline' }, h('label', { class: 'field' }, h('span', null, once ? '決済日' : '引き落とし日'), day), exactField),
     apply() { target.day = Number(day.value) || null; target.exact = !!exact.value; },
   };
 }
@@ -634,7 +638,7 @@ function openItemDialog(page, item, kind) {
   const ps = selectFrom(S.places, it.placeId, '置き場所なし');
   const isExp = it.kind === 'expense';
   const tpl = templateOf(it);
-  const debit = debitFields(tpl || it);
+  const debit = debitFields(tpl || it, isOnce(it));
   openDialog([
     h('h2', null, isNew ? (isExp ? '今月だけの支出' : '今月だけの収入') : `${pageLabel(page.key)}の項目`),
     h('label', { class: 'field' }, h('span', null, '名前'), name),
@@ -669,7 +673,7 @@ function openTemplateDialog(t, kind) {
   const amt = h('input', { type: 'text', inputmode: 'numeric', value: tp.amount || '', placeholder: '0' });
   const gs = selectFrom(S.groups, tp.groupId, 'グループなし');
   const ps = selectFrom(S.places, tp.placeId, '置き場所なし');
-  const debit = debitFields(tp);
+  const debit = debitFields(tp, false);
   const monthSel = h('select', null, Array.from({ length: 12 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.month || now.getMonth() + 1) }, v + '月')));
   const yearSel = h('select', null, Array.from({ length: 6 }, (_, i) => now.getFullYear() + i - 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.year || now.getFullYear()) }, v + '年')));
   const monthField = h('label', { class: 'field' }, h('span', null, '何月'), monthSel);
