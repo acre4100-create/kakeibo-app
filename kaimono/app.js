@@ -7,7 +7,13 @@
 
 const STORE_KEY = 'kaimono.v1';
 const TAB_KEY = 'kaimono.tab';
-const CATS = [{ id: 'daily', name: '日用品・食品' }, { id: 'other', name: 'その他' }];
+// remember: 買ったものを記憶して、次からすぐ追加できるようにする分類
+const CATS = [
+  { id: 'food', name: '食品', remember: true },
+  { id: 'daily', name: '日用品', remember: true },
+  { id: 'other', name: 'その他', remember: false },
+];
+const catOf = id => CATS.find(c => c.id === id);
 const UNDO_MS = 8000;
 
 const $ = id => document.getElementById(id);
@@ -15,10 +21,10 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 
 // { id, name, cat, doneAt } の配列。新しいものが先頭
 let items;
-// 「日用品・食品」で買ったことのあるもの { name, count, lastAt } の配列
+// 買ったことのあるもの { name, cat, count, lastAt } の配列
 let history;
 load();
-let tab = localStorage.getItem(TAB_KEY) === 'other' ? 'other' : 'daily';
+let tab = (catOf(localStorage.getItem(TAB_KEY)) || CATS[0]).id;
 let editingId = null;
 let editingCat = tab;
 let undoTimer = 0;
@@ -57,16 +63,16 @@ function el(tag, props, ...children) {
 
 // 買った回数を1つ増やす（by = 1）、取り消す（by = -1）。0回になったら忘れる
 function countBought(list, item, by) {
-  if (item.cat !== 'daily') return list;
-  const old = list.find(h => h.name === item.name) || { name: item.name, count: 0, lastAt: 0 };
+  if (!catOf(item.cat).remember) return list;
+  const old = list.find(h => h.cat === item.cat && h.name === item.name) || { count: 0, lastAt: 0 };
   const rest = list.filter(h => h !== old);
   const count = old.count + by;
-  return count > 0 ? [...rest, { name: item.name, count, lastAt: by > 0 ? Date.now() : old.lastAt }] : rest;
+  return count > 0 ? [...rest, { name: item.name, cat: item.cat, count, lastAt: by > 0 ? Date.now() : old.lastAt }] : rest;
 }
 
-// よく買う順。同じ回数なら最近買った順
-const sortedHistory = () => [...history].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
-const isListed = name => items.some(i => i.cat === 'daily' && !i.doneAt && i.name === name);
+// 開いている分類の、よく買う順。同じ回数なら最近買った順
+const sortedHistory = () => history.filter(h => h.cat === tab).sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
+const isListed = name => items.some(i => i.cat === tab && !i.doneAt && i.name === name);
 
 // 全角・半角、ひらがな・カタカナの違いを無視して探す
 const searchKey = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -80,16 +86,17 @@ function addItem(name, cat) {
 function renderChips() {
   const box = $('chips');
   const q = searchKey($('name').value.trim());
-  const hits = tab === 'daily' ? sortedHistory().filter(h => !isListed(h.name) && searchKey(h.name).includes(q)) : [];
+  const known = sortedHistory();
+  const hits = known.filter(h => !isListed(h.name) && searchKey(h.name).includes(q));
   const left = box.scrollLeft;
   box.replaceChildren(...hits.slice(0, 20).map(h => {
     const b = el('button', { type: 'button', onclick: () => {
-      if (addItem(h.name, 'daily')) { $('name').value = ''; renderChips(); }
+      if (addItem(h.name, h.cat)) { $('name').value = ''; renderChips(); }
     } }, '＋ ' + h.name);
     b.setAttribute('aria-label', h.name + 'を追加');
     return b;
   }));
-  if (tab === 'daily' && history.length && !q) {
+  if (known.length && !q) {
     box.prepend(el('button', { type: 'button', className: 'all', onclick: openHistory }, '一覧'));
   }
   box.hidden = !box.childElementCount;
@@ -97,6 +104,7 @@ function renderChips() {
 }
 
 function openHistory() {
+  $('histtitle').textContent = `前に買った${catOf(tab).name}`;
   renderHistory();
   $('hist').showModal();
 }
@@ -105,13 +113,13 @@ function renderHistory() {
   $('histlist').replaceChildren(...sortedHistory().map(h => {
     const listed = isListed(h.name);
     const add = el('button', { type: 'button', className: 'toggle', disabled: listed,
-      onclick: () => { if (addItem(h.name, 'daily')) renderHistory(); } },
+      onclick: () => { if (addItem(h.name, h.cat)) renderHistory(); } },
       el('span', { className: 'plus', ariaHidden: 'true' }, listed ? '✓' : '＋'),
       el('span', { className: 'label' }, h.name));
     add.setAttribute('aria-label', h.name + (listed ? 'は追加済み' : 'を追加'));
     const forget = el('button', { type: 'button', className: 'more', onclick: () => {
-      if (!commit(items, history.filter(x => x.name !== h.name))) return;
-      if (history.length) renderHistory(); else $('hist').close();
+      if (!commit(items, history.filter(x => x !== h))) return;
+      if (sortedHistory().length) renderHistory(); else $('hist').close();
     } }, '✕');
     forget.setAttribute('aria-label', h.name + 'を一覧から消す');
     return el('div', { className: 'row' }, add, forget);
