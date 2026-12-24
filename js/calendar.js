@@ -10,7 +10,7 @@ import * as kakeibo from './kakeibo.js';
 
 export const STORE_KEY = 'kakeibo.calendar';
 const WEEK = '日月火水木金土';
-const MAX_CHIPS = 2;
+const MAX_CHIPS = 3;
 
 const $ = id => document.getElementById('cal-' + id);
 const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
@@ -139,7 +139,7 @@ function cell(date, m, dayOf, picked) {
   const b = el('button', {
     type: 'button', className: 'day',
     onclick: () => { selected = key; render(); },
-  }, el('span', { className: 'num' }, String(date.getDate())), ...chips.slice(0, MAX_CHIPS), marks);
+  }, el('span', { className: 'dayline' }, el('span', { className: 'num' }, String(date.getDate())), marks), ...chips.slice(0, MAX_CHIPS));
   if (date.getMonth() !== m - 1) b.classList.add('out');
   if (holiday || date.getDay() === 0) b.classList.add('sun');
   else if (date.getDay() === 6) b.classList.add('sat');
