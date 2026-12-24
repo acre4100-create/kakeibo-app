@@ -20,6 +20,8 @@ const dateOf = key => { const [y, m, d] = key.split('-').map(Number); return new
 // date・end: 始まりと終わりの日 'YYYY-MM-DD'。end は1日だけなら null
 // time・endTime: 'HH:MM'。time が null なら終日。endTime は決めていなければ null
 let events;
+// 有給の日。{ 'YYYY-MM-DD': 'day' か 'am' か 'pm' }
+let leave;
 reload();
 let selected = dayKey(new Date());
 let month = selected.slice(0, 7); // 開いている月 'YYYY-MM'
@@ -27,6 +29,8 @@ let editingId = null; // null は新しく書いているとき
 let kind = 'event';
 let todoCat = null;
 
+// 有給の取り方。mark は月の表に出す1文字
+const LEAVE = { day: { name: '有給', mark: '休' }, am: { name: '午前休', mark: '前' }, pm: { name: '午後休', mark: '後' } };
 function isTime(s) { return /^\d{2}:\d{2}$/.test(s); } // 起動時の読み込みで使うので、先に使える function にする
 export function clean(data) {
   const list = Array.isArray(data && data.items) ? data.items : [];
@@ -40,14 +44,16 @@ export function clean(data) {
           time, endTime: time && isTime(e.endTime) ? e.endTime : null,
         };
       }),
+    leave: Object.fromEntries(Object.entries((data && data.leave) || {}).filter(([key, kind]) => isDayKey(key) && ['day', 'am', 'pm'].includes(kind))),
   };
 }
-export function reload() { events = clean(readStore(STORE_KEY)).items; }
-export const snapshot = () => ({ schema: 1, items: events });
+export function reload() { ({ items: events, leave } = clean(readStore(STORE_KEY))); }
+export const snapshot = () => ({ schema: 1, items: events, leave });
 
-function commit(next) {
-  if (!writeStore(STORE_KEY, { schema: 1, items: next })) return false;
+function commit(next, nextLeave = leave) {
+  if (!writeStore(STORE_KEY, { schema: 1, items: next, leave: nextLeave })) return false;
   events = next;
+  leave = nextLeave;
   app.refresh();
   return true;
 }
@@ -175,10 +181,12 @@ function cell(key, ym, d, picked, week, lane) {
     slots.push(lane[i] ? spanChip(lane[i], key, week) : chips.shift() || el('span', { className: 'chip' }, '\u00a0'));
   }
   const marks = el('span', { className: 'marks' });
+  if (leave[key]) marks.append(el('span', { className: leave[key] === 'day' ? 'leave' : 'leave half' }, LEAVE[leave[key]].mark));
   // 引き落としと支払いはアイコンだけ。これから落ちるものは白、済んだものは暗い灰色
   const due = d.paid.some(p => !p.done);
   if (d.paid.length) marks.append(icon('yen', due ? 'due' : ''));
-  if (d.bought.length) marks.append(icon('bag'));
+  // 印が全部重なる日は入りきらないので、買い物の印をゆずる（下の欄には出る）
+  if (d.bought.length && !(leave[key] && d.paid.length && total > shown)) marks.append(icon('bag'));
   if (total > shown) marks.append(el('span', { className: 'rest' }, `+${total - shown}`));
 
   const b = el('button', {
@@ -186,11 +194,12 @@ function cell(key, ym, d, picked, week, lane) {
     onclick: () => { selected = key; render(); },
   }, el('span', { className: 'dayline' }, el('span', { className: 'num' }, String(date.getDate())), marks), ...slots);
   if (!key.startsWith(ym)) b.classList.add('out');
-  if (holiday || date.getDay() === 0) b.classList.add('sun');
+  if (leave[key]) b.classList.add('off');
+  else if (holiday || date.getDay() === 0) b.classList.add('sun');
   else if (date.getDay() === 6) b.classList.add('sat');
   if (key === dayKey(new Date())) b.setAttribute('aria-current', 'date');
   b.setAttribute('aria-pressed', String(key === picked));
-  const says = [`${date.getMonth() + 1}月${date.getDate()}日`, holiday, isPayday(key) && '給料日',
+  const says = [`${date.getMonth() + 1}月${date.getDate()}日`, holiday, leave[key] && LEAVE[leave[key]].name, isPayday(key) && '給料日',
     d.events.length && `予定${d.events.length}件`, d.todos.length && `TODO${d.todos.length}件`,
     d.paid.length && `支払い${d.paid.length}件${due ? '（これから）' : ''}`, d.bought.length && `買い物${d.bought.length}件`];
   b.setAttribute('aria-label', says.filter(Boolean).join('、'));
@@ -210,11 +219,31 @@ function icon(name, cls = '') {
 
 /* ---------- 選んだ日の中身 ---------- */
 
+// kind が null なら取り消す
+function setLeave(key, kind) {
+  const { [key]: was, ...rest } = leave;
+  commit(events, kind ? { ...rest, [key]: kind } : rest);
+}
+// 有給の日だけ出す、1日・午前休・午後休の切り替え
+function leaveKinds(key) {
+  const box = el('div', { className: 'seg leavekinds' }, ...[['day', '1日'], ['am', '午前休'], ['pm', '午後休']].map(([id, name]) => {
+    const b = el('button', { type: 'button', onclick: () => setLeave(key, id) }, name);
+    b.setAttribute('aria-pressed', String(leave[key] === id));
+    return b;
+  }));
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', '有給の取り方');
+  return box;
+}
+
 function dayParts(key, d) {
   const date = dateOf(key);
+  const off = el('button', { type: 'button', className: 'btn leavebtn', onclick: () => setLeave(key, leave[key] ? null : 'day') }, '有給');
+  off.setAttribute('aria-pressed', String(!!leave[key]));
   const head = el('div', { className: 'dayhead' },
     el('h2', {}, `${date.getMonth() + 1}月${date.getDate()}日(${WEEK[date.getDay()]}) `,
       el('span', { className: 'holiday' }, holidayName(key))),
+    off,
     el('button', { type: 'button', className: 'btn primary', onclick: () => openEdit(null) }, '＋ 追加'));
 
   const rows = [
@@ -232,7 +261,7 @@ function dayParts(key, d) {
   if (d.bought.length) {
     rows.push(linkRow('bag', `買ったもの ${d.bought.length}件`, d.bought.map(b => b.name).join('、'), '', () => app.go('kaimono')));
   }
-  return [head, el('div', { className: 'daybody' }, rows.length
+  return [head, ...(leave[key] ? [leaveKinds(key)] : []), el('div', { className: 'daybody' }, rows.length
     ? el('div', { className: 'card' }, ...rows)
     : el('div', { className: 'empty' }, 'この日はまだ何もありません'))];
 }

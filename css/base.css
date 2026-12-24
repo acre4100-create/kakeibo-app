@@ -17,6 +17,7 @@
   --kakeibo-ink: #6cc596;
   --kaimono: #a8591a;
   --kaimono-ink: #f0a15c;
+  --leave: #f2d864; /* 有給の日 */
   --accent: var(--calendar);
   --accent-ink: var(--calendar-ink);
   --good: #2f7d52;

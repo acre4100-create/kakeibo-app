@@ -1,6 +1,7 @@
 /* カレンダーの画面だけのもの */
 .sun { --day: var(--danger); }
 .sat { --day: var(--accent-ink); }
+.off { --day: var(--leave); }
 #screen-calendar .top { padding-left: 6px; padding-right: 6px; padding-bottom: 4px; }
 #screen-calendar .view { padding: 0 6px 16px; }
 .calhead { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; }
@@ -37,10 +38,19 @@
 .marks .icon { width: 9px; height: 9px; stroke-width: 2.2; }
 .marks .icon.due { color: var(--ink); }
 .marks .icon:not(.due):has([href='#i-yen']) { opacity: .5; }
+.marks .leave { width: 11px; height: 11px; line-height: 11px; border-radius: 3px; background: var(--leave); color: var(--bg); font-size: 8px; font-weight: 700; text-align: center; }
+.marks .leave.half { background: none; color: var(--leave); box-shadow: inset 0 0 0 1px var(--leave); } /* 半休 */
+/* 印が多い日も1段に収める */
+.dayline:has(.leave) .num { min-width: 16px; padding: 0 1px; }
+@media (max-width: 359px) { .marks .leave ~ .rest { display: none; } }
 .marks .rest { font-size: 8px; letter-spacing: -.02em; font-weight: 600; }
 
 .dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 8px; }
-.dayhead h2 { margin: 0; font-size: 16px; }
+.dayhead h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; }
+.leavebtn { color: var(--sub); }
+.leavekinds { margin: 0 10px 10px; }
+.leavekinds button[aria-pressed="true"] { color: var(--leave); }
+.leavebtn[aria-pressed="true"] { background: var(--leave); border-color: var(--leave); color: var(--bg); }
 .holiday { color: var(--danger); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .daybody { padding: 0 10px; }
 .daybody .empty { padding: 20px 16px; }
