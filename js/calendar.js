@@ -3,6 +3,7 @@
  * ここで保存するのは予定だけで、ほかは各画面のデータをそのつど読む。
  */
 import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop } from './util.js';
+import { makeWheel } from './wheel.js';
 import { holidayName } from './holidays.js';
 import * as todo from './todo.js';
 import * as kaimono from './kaimono.js';
@@ -10,13 +11,15 @@ import * as kakeibo from './kakeibo.js';
 
 export const STORE_KEY = 'kakeibo.calendar';
 const WEEK = '日月火水木金土';
-const MAX_CHIPS = 3;
+const MAX_CHIPS = 3; // 1日のマスに出す予定の行数
 
 const $ = id => document.getElementById('cal-' + id);
 const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
 const dateOf = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 
-// { id, name, date: 'YYYY-MM-DD', time: 'HH:MM' か null } の配列
+// { id, name, date, end, time, endTime } の配列
+// date・end: 始まりと終わりの日 'YYYY-MM-DD'。end は1日だけなら null
+// time・endTime: 'HH:MM'。time が null なら終日。endTime は決めていなければ null
 let events;
 reload();
 let selected = dayKey(new Date());
@@ -25,12 +28,19 @@ let editingId = null; // null は新しく書いているとき
 let kind = 'event';
 let todoCat = null;
 
+function isTime(s) { return /^\d{2}:\d{2}$/.test(s); } // 起動時の読み込みで使うので、先に使える function にする
 export function clean(data) {
   const list = Array.isArray(data && data.items) ? data.items : [];
   return {
     schema: 1,
     items: list.filter(e => e && typeof e.id === 'string' && typeof e.name === 'string' && isDayKey(e.date))
-      .map(e => ({ id: e.id, name: e.name, date: e.date, time: /^\d{2}:\d{2}$/.test(e.time) ? e.time : null })),
+      .map(e => {
+        const time = isTime(e.time) ? e.time : null;
+        return {
+          id: e.id, name: e.name, date: e.date, end: isDayKey(e.end) && e.end > e.date ? e.end : null,
+          time, endTime: time && isTime(e.endTime) ? e.endTime : null,
+        };
+      }),
   };
 }
 export function reload() { events = clean(readStore(STORE_KEY)).items; }
@@ -50,12 +60,14 @@ function select(key) {
 }
 // 表に出ている日なら（前後の月の日でも）月は動かさず、その日を選ぶだけにする
 function pick(key) {
-  const [y, m] = month.split('-').map(Number);
-  const start = new Date(y, m - 1, 1);
-  start.setDate(1 - start.getDay());
-  const end = new Date(y, m, 0);
-  end.setDate(end.getDate() + 6 - end.getDay());
-  if (key >= dayKey(start) && key <= dayKey(end)) selected = key; else select(key);
+  if (daysOf(month).includes(key)) selected = key; else select(key);
+}
+// その月の表に出す日。日曜から土曜まで、前後の月の日も含む
+function daysOf(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const first = new Date(y, m - 1, 1).getDay();
+  const count = new Date(y, m, 0).getDate();
+  return Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, i) => dayKey(new Date(y, m - 1, 1 - first + i)));
 }
 function monthBy(step) {
   const [y, m] = month.split('-').map(Number);
@@ -85,7 +97,7 @@ function collect(ym) {
     if (!days.has(key)) days.set(key, { events: [], todos: [], paid: [], bought: [] });
     return days.get(key);
   };
-  for (const e of events) at(e.date).events.push(e);
+  for (const key of daysOf(ym)) for (const e of events) if (e.date <= key && key <= (e.end || e.date)) at(key).events.push(e);
   for (const t of todo.withDue()) at(t.due).todos.push(t);
   // 給料日の前の日までは前の月のページに入るので、表に出ている前後の月の日も含めて、これだけ見れば足りる
   const [y, m] = ym.split('-').map(Number);
@@ -110,37 +122,71 @@ export function render() {
 
 // 月の表と、選んだ日 picked の中身を view に描く
 function draw(view, ym, picked) {
-  const [y, m] = ym.split('-').map(Number);
   const dayOf = collect(ym);
-
-  const first = new Date(y, m - 1, 1).getDay();
-  const count = new Date(y, m, 0).getDate();
-  const cells = Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, i) =>
-    cell(new Date(y, m - 1, 1 - first + i), m, dayOf, picked));
+  const days = daysOf(ym);
+  const cells = [];
+  for (let i = 0; i < days.length; i += 7) {
+    const week = days.slice(i, i + 7);
+    const lanes = lanesOf(week, dayOf);
+    cells.push(...week.map((key, x) => cell(key, ym, dayOf(key), picked, week, lanes[x])));
+  }
   view.replaceChildren(el('div', { className: 'grid' }, ...cells), ...dayParts(picked, dayOf(picked)));
 }
 
-function cell(date, m, dayOf, picked) {
-  const key = dayKey(date);
-  const d = dayOf(key);
+// 何日も続く予定を、その週の間は同じ段に置く。返すのは、日ごとの [段] = 予定
+function lanesOf(week, dayOf) {
+  const lanes = week.map(() => []);
+  const spans = new Set(week.flatMap(key => dayOf(key).events.filter(e => e.end)));
+  const long = e => dateOf(e.end) - dateOf(e.date);
+  for (const e of [...spans].sort((a, b) => a.date.localeCompare(b.date) || long(b) - long(a))) {
+    const on = week.map((key, x) => x).filter(x => e.date <= week[x] && week[x] <= e.end);
+    let lane = 0;
+    while (on.some(x => lanes[x][lane])) lane++;
+    for (const x of on) lanes[x][lane] = e;
+  }
+  return lanes;
+}
+
+// 続く予定の帯。その週の最初の日のマスから、日数分の幅で伸ばす。2日目からは場所だけ空ける
+function spanChip(e, key, week) {
+  if (key !== week[0] && key !== e.date) return el('span', { className: 'chip' }, '\u00a0');
+  const days = week.filter(k => key <= k && k <= e.end).length;
+  const chip = el('span', { className: 'chip event span' }, e.name);
+  chip.style.setProperty('--days', days);
+  if (key !== e.date) chip.classList.add('from');
+  if (e.end > week[6]) chip.classList.add('on');
+  return chip;
+}
+
+function cell(key, ym, d, picked, week, lane) {
+  const date = dateOf(key);
   const holiday = holidayName(key);
   const chips = [
     ...(isPayday(key) ? [el('span', { className: 'chip payday' }, '給料日')] : []),
-    ...d.events.map(e => el('span', { className: 'chip event' }, e.name)),
+    ...d.events.filter(e => !e.end).map(e => el('span', { className: 'chip event' }, e.name)),
     ...d.todos.map(t => el('span', { className: 'chip task' + todo.catClass(t.cat) + (t.doneAt ? ' done' : '') + (isLate(t) ? ' late' : '') }, t.name)),
   ];
+  // 続く予定の段を先に決め、空いた段をほかの予定で埋める
+  const total = chips.length + lane.filter(Boolean).length;
+  const slots = [];
+  let shown = 0;
+  for (let i = 0; i < MAX_CHIPS; i++) {
+    if (!lane[i] && !chips.length && !lane.slice(i, MAX_CHIPS).some(Boolean)) break;
+    if (lane[i] || chips.length) shown++;
+    slots.push(lane[i] ? spanChip(lane[i], key, week) : chips.shift() || el('span', { className: 'chip' }, '\u00a0'));
+  }
   const marks = el('span', { className: 'marks' });
   // 引き落としと支払いはアイコンだけ。これから落ちるものは白、済んだものは暗い灰色
   const due = d.paid.some(p => !p.done);
   if (d.paid.length) marks.append(icon('yen', due ? 'due' : ''));
   if (d.bought.length) marks.append(icon('bag'));
-  if (chips.length > MAX_CHIPS) marks.append(el('span', { className: 'rest' }, `+${chips.length - MAX_CHIPS}`));
+  if (total > shown) marks.append(el('span', { className: 'rest' }, `+${total - shown}`));
 
   const b = el('button', {
     type: 'button', className: 'day',
     onclick: () => { selected = key; render(); },
-  }, el('span', { className: 'dayline' }, el('span', { className: 'num' }, String(date.getDate())), marks), ...chips.slice(0, MAX_CHIPS));
-  if (date.getMonth() !== m - 1) b.classList.add('out');
+  }, el('span', { className: 'dayline' }, el('span', { className: 'num' }, String(date.getDate())), marks), ...slots);
+  if (!key.startsWith(ym)) b.classList.add('out');
   if (holiday || date.getDay() === 0) b.classList.add('sun');
   else if (date.getDay() === 6) b.classList.add('sat');
   if (key === dayKey(new Date())) b.setAttribute('aria-current', 'date');
@@ -173,7 +219,7 @@ function dayParts(key, d) {
     el('button', { type: 'button', className: 'btn primary', onclick: () => openEdit(null) }, '＋ 追加'));
 
   const rows = [
-    ...d.events.map(eventRow),
+    ...d.events.map(e => eventRow(e, key)),
     ...d.todos.map(todoRow),
   ];
   if (isPayday(key)) rows.push(paydayRow(key.slice(0, 7)));
@@ -192,11 +238,24 @@ function dayParts(key, d) {
     : el('div', { className: 'empty' }, 'この日はまだ何もありません'))];
 }
 
-function eventRow(e) {
+const clock = time => time.replace(/^0/, '');
+const shortDay = key => { const d = dateOf(key); return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`; };
+// その日の欄に出す時間。続く予定は、始まりの日と終わりの日だけ時間を出す
+function timeText(e, key) {
+  if (!e.time) return ['終日'];
+  if (!e.end) return e.endTime ? [clock(e.time), clock(e.endTime)] : [clock(e.time)];
+  if (key === e.date) return [clock(e.time) + '〜'];
+  if (key === e.end) return e.endTime ? ['〜' + clock(e.endTime)] : ['終日'];
+  return ['終日'];
+}
+
+function eventRow(e, key) {
+  const label = el('span', { className: 'label' }, e.name);
+  if (e.end) label.append(el('span', { className: 'note' }, `${shortDay(e.date)}〜${shortDay(e.end)}`));
   return el('div', { className: 'row root' },
     el('button', { type: 'button', className: 'toggle', onclick: () => openEdit(e) },
-      el('span', { className: 'time' }, e.time ? e.time.replace(/^0/, '') : '予定'),
-      el('span', { className: 'label' }, e.name)));
+      el('span', { className: 'time' }, ...timeText(e, key).map(t => el('span', {}, t))),
+      label));
 }
 
 function todoRow(t) {
@@ -222,6 +281,40 @@ function linkRow(iconName, title, note, value, onclick) {
 
 /* ---------- 予定を書く・直す ---------- */
 
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const wheels = {
+  startHour: makeWheel('開始の時'), startMin: makeWheel('開始の分'),
+  endHour: makeWheel('終了の時'), endMin: makeWheel('終了の分'),
+};
+for (const [box, hour, min] of [['starttime', 'startHour', 'startMin'], ['endtime', 'endHour', 'endMin']]) {
+  $(box).append(wheels[hour].node, el('span', { ariaHidden: 'true' }, ':'), wheels[min].node);
+}
+let length = 0; // 始まりから終わりまで（ミリ秒）。始まりを動かしたら、終わりも同じだけ動かす
+
+const isAllDay = () => $('allday').checked;
+function at(which) { // which は 'start' か 'end'
+  const d = dateOf($(which === 'start' ? 'date' : 'end').value);
+  if (!isAllDay()) d.setHours(wheels[which + 'Hour'].value, wheels[which + 'Min'].value);
+  return d;
+}
+function setEnd(d) {
+  $('end').value = dayKey(d);
+  if (isAllDay()) return;
+  wheels.endHour.set(HOURS[d.getHours()]);
+  wheels.endMin.set(String(d.getMinutes()).padStart(2, '0'));
+}
+const measure = () => { if ($('date').value && $('end').value) length = Math.max(0, at('end') - at('start')); };
+function moveEnd() {
+  if (!$('date').value) return;
+  $('end').min = $('date').value;
+  setEnd(new Date(at('start').getTime() + length));
+}
+wheels.startHour.onpick = wheels.startMin.onpick = moveEnd;
+wheels.endHour.onpick = wheels.endMin.onpick = measure;
+$('date').addEventListener('change', moveEnd);
+$('end').addEventListener('change', measure);
+$('allday').addEventListener('change', () => { drawKind(); measure(); });
+
 function openEdit(event) {
   editingId = event ? event.id : null;
   kind = 'event';
@@ -229,11 +322,24 @@ function openEdit(event) {
   $('dlgtitle').textContent = event ? '予定を直す' : '追加';
   $('name').value = event ? event.name : '';
   $('date').value = event ? event.date : selected;
-  $('time').value = (event && event.time) || '';
+  $('end').min = $('date').value;
+  $('end').value = (event && event.end) || $('date').value;
+  $('allday').checked = !(event && event.time);
+  // 時間をまだ決めていないときは、次のちょうどの時刻から1時間にしておく
+  const hour = Math.min(new Date().getHours() + 1, 22);
+  const start = (event && event.time) || `${HOURS[hour]}:00`;
+  const end = event && event.time ? event.endTime || start : `${HOURS[hour + 1]}:00`;
+  // 30分刻み。前に入れた半端な時間は、そのまま選べるように足しておく
+  const mins = [...new Set(['00', '30', start.slice(3), end.slice(3)])].sort();
+  wheels.startHour.set(start.slice(0, 2), HOURS);
+  wheels.startMin.set(start.slice(3), mins);
+  wheels.endHour.set(end.slice(0, 2), HOURS);
+  wheels.endMin.set(end.slice(3), mins);
   $('kind').hidden = !!event;
   $('del').hidden = !event;
-  drawKind();
   $('dlg').showModal();
+  drawKind();
+  measure();
 }
 
 function drawKind() {
@@ -243,8 +349,12 @@ function drawKind() {
     return b;
   }));
   const isEvent = kind === 'event';
-  $('datelabel').textContent = isEvent ? '日付' : '期限の目安';
-  $('timebox').hidden = !isEvent;
+  $('datelabel').textContent = isEvent ? '開始' : '期限の目安';
+  $('alldaybox').hidden = !isEvent;
+  $('endbox').hidden = !isEvent;
+  $('starttime').hidden = !isEvent || isAllDay();
+  $('endtime').hidden = isAllDay();
+  for (const w of Object.values(wheels)) w.sync();
   $('catbox').hidden = isEvent;
   drawCat();
 }
@@ -252,21 +362,36 @@ function drawCat() {
   $('cat').replaceChildren(...todo.catPills(todoCat, id => { todoCat = id; drawCat(); }));
 }
 
+// 入力された期間。終わりが始まりより前なら null
+function readSpan() {
+  const date = $('date').value;
+  const last = $('end').value || date;
+  const start = at('start');
+  const end = $('end').value ? at('end') : start;
+  if (end < start) return null;
+  const hm = d => `${HOURS[d.getHours()]}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const time = isAllDay() ? null : hm(start);
+  // 始まりと終わりが同じなら、終わりは決めていないことにする
+  return { date, end: last > date ? last : null, time, endTime: time && end > start ? hm(end) : null };
+}
+
 $('edit').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('name').value.trim();
   const date = $('date').value;
   if (!name || !isDayKey(date)) return;
+  const span = kind === 'event' ? readSpan() : null;
+  if (kind === 'event' && !span) { alert('終了が、開始より前になっています。'); return; }
   const before = [selected, month];
-  pick(date); // 書いた日をそのまま見せる
+  // 書いた日をそのまま見せる。続く予定の途中の日から直したときは、その日のままにする
+  if (!span || selected < date || selected > (span.end || date)) pick(date);
   let ok;
   if (kind === 'todo') {
     ok = todo.add({ name, cat: todoCat, due: date });
   } else {
-    const change = { name, date, time: $('time').value.slice(0, 5) || null };
     ok = commit(editingId
-      ? events.map(x => (x.id === editingId ? { ...x, ...change } : x))
-      : [...events, { id: uid(), ...change }]);
+      ? events.map(x => (x.id === editingId ? { ...x, name, ...span } : x))
+      : [...events, { id: uid(), name, ...span }]);
   }
   if (ok) $('dlg').close(); else [selected, month] = before;
 });
@@ -277,7 +402,6 @@ $('del').addEventListener('click', () => {
     showBar(`「${gone.name}」を消しました`, '元に戻す', () => commit([...events, gone]));
   }
 });
-$('timeclear').addEventListener('click', () => { $('time').value = ''; });
 $('cancel').addEventListener('click', () => $('dlg').close());
 closeOnBackdrop($('dlg'));
 

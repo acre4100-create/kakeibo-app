@@ -94,13 +94,17 @@
     <h2 id="cal-dlgtitle"></h2>
     <div id="cal-kind" class="seg" role="group" aria-label="種類"></div>
     <input id="cal-name" type="text" placeholder="内容" aria-label="内容" enterkeyhint="done" maxlength="100">
-    <label class="field" for="cal-date" id="cal-datelabel">日付</label>
-    <input id="cal-date" type="date" required>
-    <div id="cal-timebox">
-      <label class="field" for="cal-time">時間</label>
-      <div class="duerow">
-        <input id="cal-time" type="time">
-        <button class="btn" type="button" id="cal-timeclear">なし</button>
+    <label class="switchrow" id="cal-alldaybox">終日 <input id="cal-allday" type="checkbox" role="switch" class="switch"></label>
+    <label class="field" for="cal-date" id="cal-datelabel">開始</label>
+    <div class="when">
+      <input id="cal-date" type="date" required>
+      <div id="cal-starttime" class="wheels"></div>
+    </div>
+    <div id="cal-endbox">
+      <label class="field" for="cal-end">終了</label>
+      <div class="when">
+        <input id="cal-end" type="date" required>
+        <div id="cal-endtime" class="wheels"></div>
       </div>
     </div>
     <div id="cal-catbox">
