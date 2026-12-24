@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="買い物メモ">
+<meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; manifest-src 'self'">
+<title>買い物メモ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <h1>買い物メモ</h1>
+  <div id="tabs" class="seg" role="group" aria-label="分類"></div>
+  <form id="add" autocomplete="off">
+    <input id="name" type="text" placeholder="買うものを書く" aria-label="買うもの" enterkeyhint="done" maxlength="100">
+    <button class="btn primary" type="submit">追加</button>
+  </form>
+  <div id="chips" role="group" aria-label="前に買ったもの" hidden></div>
+</header>
+<main id="view"></main>
+<div id="undo" role="status" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgtitle">
+  <form id="edit" autocomplete="off">
+    <h2 id="dlgtitle">メモを直す</h2>
+    <input id="editname" type="text" aria-label="買うもの" enterkeyhint="done" maxlength="100">
+    <div id="editcat" class="seg" role="group" aria-label="分類"></div>
+    <div class="btnrow">
+      <button class="btn primary" type="submit">保存</button>
+      <button class="btn danger" type="button" id="del">削除</button>
+      <button class="btn" type="button" id="cancel">キャンセル</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="hist" aria-labelledby="histtitle">
+  <h2 id="histtitle">前に買ったもの</h2>
+  <div id="histlist"></div>
+  <button class="btn" type="button" id="histclose">閉じる</button>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
