@@ -272,7 +272,7 @@ function paydayRow(page) {
 function linkRow(iconName, title, note, value, onclick) {
   return el('div', { className: 'row root' },
     el('button', { type: 'button', className: 'toggle', onclick },
-      el('span', { className: 'lead' }, icon(iconName)),
+      el('span', { className: 'lead ' + iconName }, icon(iconName)),
       el('span', { className: 'label grow' }, title, el('span', { className: 'note' }, note)),
       el('span', { className: 'value' }, value),
       el('span', { className: 'go', ariaHidden: 'true' }, '›')));

@@ -7,7 +7,11 @@ import { isBankDay } from './holidays.js';
 export const STORE_KEY = 'kakeibo.v1';
 const SCHEMA = 1;
 
+// 置き場所の色。データにはこの値で入っているので変えず、画面には同じ順番の PLACE_SHOWN で出す
 const PLACE_COLORS = ['#3a9d5d', '#e8892b', '#8e5cc7', '#555555', '#2f6fde', '#c94f7c', '#1f9aa8', '#b08d1a'];
+// 画面ごとの色（紫・青・緑・オレンジ）と紛れない色にする
+const PLACE_SHOWN = ['#58c4d0', '#e8cf6a', '#ef8fb5', '#a9abb8', '#b6d56f', '#ff9a8d', '#9d9bf5', '#c8a98a'];
+const shownColor = color => PLACE_SHOWN[PLACE_COLORS.indexOf(color)] || color;
 
 const CYCLE_TYPES = [
   { id: 'monthly', label: '毎月' },
@@ -394,7 +398,7 @@ function itemRow(page, item, isIncome, planned = false) {
       class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
       onclick: () => { item.done = !item.done; item.doneAt = item.done ? new Date().toISOString() : null; save(); render(); },
     }, item.done ? '✓' : ''),
-    p ? h('span', { class: 'dot', style: `background:${p.color}` }) : null,
+    p ? h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }) : null,
     h('div', { class: 'body' },
       h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item)) },
         h('span', { class: 'name' }, item.name),
@@ -431,7 +435,7 @@ function splitCard(page, t) {
     const extra = p.id === remId ? t.rest : 0;
     if (!v && !extra) continue;
     card.append(h('div', { class: 'splitrow' },
-      h('span', { class: 'dot', style: `background:${p.color}` }),
+      h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }),
       h('div', { class: 'name' }, p.name,
         p.id === remId && extra ? h('small', null, `支出 ${yen(v)} ＋ 余り ${yen(extra)}`) : (p.note ? h('small', null, p.note) : null)),
       h('div', { class: 'val' + (v + extra < 0 ? ' neg' : '') }, yen(v + extra))));
@@ -457,7 +461,7 @@ function renderSplit() {
   for (const p of S.places) {
     const its = page.items.filter(i => i.kind === 'expense' && i.placeId === p.id);
     if (!its.length) continue;
-    $view.append(h('div', { class: 'sectiontitle' }, h('span', { class: 'dot', style: `background:${p.color};margin-right:6px` }), p.name));
+    $view.append(h('div', { class: 'sectiontitle' }, h('span', { class: 'dot', style: `background:${shownColor(p.color)};margin-right:6px` }), p.name));
     $view.append(h('div', { class: 'card group' }, h('div', { class: 'rows' },
       its.map(i => h('div', { class: 'row' + (i.done ? ' done' : '') },
         h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
@@ -590,7 +594,7 @@ function renderSettings() {
   for (const t of sorted) {
     const p = place(t.placeId);
     tcard.append(h('div', { class: 'listrow' },
-      p ? h('span', { class: 'dot', style: `background:${p.color}` }) : h('span', { class: 'dot' }),
+      p ? h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }) : h('span', { class: 'dot' }),
       h('div', { class: 'name' }, t.name,
         h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), spanLabel(t), t.day ? `${dayLabel(t.day)}引落` : null, yen(t.amount)].filter(Boolean).join('・'))),
       h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(t) }, '編集')));
@@ -632,7 +636,7 @@ function renderSettings() {
 function nameRow(obj, idx, arr, label, inUse) {
   const move = d => { const j = idx + d; if (j < 0 || j >= arr.length) return; [arr[idx], arr[j]] = [arr[j], arr[idx]]; save(); render(); };
   return h('div', { class: 'listrow' },
-    obj.color ? h('span', { class: 'dot', style: `background:${obj.color}` }) : null,
+    obj.color ? h('span', { class: 'dot', style: `background:${shownColor(obj.color)}` }) : null,
     h('div', { class: 'name' }, obj.name, obj.note ? h('small', null, obj.note) : null),
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'),
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': '下へ', onclick: () => move(1) }, '↓'),

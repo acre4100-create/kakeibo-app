@@ -31,7 +31,7 @@
 .chip.event { background: var(--accent); color: #fff; }
 .chip.task { box-shadow: inset 0 0 0 1px var(--cat, var(--ring)); color: var(--cat, var(--ink)); }
 .chip.task.late { box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
-.chip.payday { background: var(--good); color: #fff; }
+.chip.payday { background: var(--kakeibo); color: #fff; }
 .chip.done { text-decoration: line-through; opacity: .6; }
 .marks { display: flex; align-items: center; gap: 1px; color: var(--sub); }
 .marks .icon { width: 9px; height: 9px; stroke-width: 2.2; }
@@ -47,7 +47,9 @@
 .daybody .toggle { padding-left: 14px; }
 .daybody .row.late .name { color: var(--danger); }
 .time, .lead { flex: none; width: 46px; font-weight: 600; font-size: 14px; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
-.lead { display: flex; justify-content: center; width: 28px; color: var(--good-ink); }
+.lead { display: flex; justify-content: center; width: 28px; }
+.lead.yen { color: var(--kakeibo-ink); }
+.lead.bag { color: var(--kaimono-ink); }
 .grow { flex: 1; }
 .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .go { flex: none; padding-right: 14px; color: var(--sub); }
@@ -71,7 +73,7 @@
   border: none; border-radius: 15px; background: var(--raised); transition: background .15s;
 }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.switch:checked { background: var(--good); }
+.switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
 .when { display: flex; align-items: center; gap: 10px; }
 .wheels {
