@@ -98,8 +98,8 @@ dialog.kk { padding: 0; }
 }
 .kk .inline { display: flex; gap: 8px; }
 .kk .inline > * { flex: 1; }
-.kk .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.kk .seg button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.kk .seg { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; background: none; }
+.kk .seg button { flex: none; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 .kk .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .kk .empty { text-align: center; padding: 40px 16px; color: var(--sub); }
 .kk .note { font-size: 12px; color: var(--sub); line-height: 1.6; }

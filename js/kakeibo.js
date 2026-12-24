@@ -152,7 +152,7 @@ export function payments(upcoming) {
     if (S.pages[page] || page < thisMonth) continue;
     const { y, m } = parseKey(page);
     for (const t of S.templates) {
-      if (t.kind !== 'expense' || !t.day || !cycleMatches(t.cycle, y, m)) continue;
+      if (t.kind !== 'expense' || !t.day || !appearsIn(t, y, m)) continue;
       list.push({ name: t.name, amount: t.amount, done: false, kind: 'debit', date: debitDate(page, t), page });
     }
   }
@@ -176,6 +176,14 @@ function cycleMatches(cycle, y, m) {
     case 'biennial': return m === Number(cycle.month) && Math.abs(y - Number(cycle.year)) % 2 === 0;
     default: return true;
   }
+}
+// 固定の項目が、その月（ページの月）に出るか。from と to は 'YYYY-MM' で、無ければ区切らない
+const appearsIn = (t, y, m) => cycleMatches(t.cycle, y, m)
+  && (!t.from || pageKey(y, m) >= t.from) && (!t.to || pageKey(y, m) <= t.to);
+function spanLabel({ from, to }) {
+  if (!from && !to) return null;
+  if (from === to) return `${pageLabel(from)}だけ`;
+  return `${from ? pageLabel(from) : ''}〜${to ? pageLabel(to) : ''}`;
 }
 function cycleLabel(c) {
   if (!c) return '毎月';
@@ -203,7 +211,7 @@ function createPage(y, m, carryAmounts) {
   const prevKey = Object.keys(S.pages).filter(k => k < key).sort().pop();
   const prev = prevKey ? S.pages[prevKey] : null;
   const items = S.templates
-    .filter(t => cycleMatches(t.cycle, y, m))
+    .filter(t => appearsIn(t, y, m))
     .map(t => {
       let amount = t.amount;
       if (carryAmounts && prev) {
@@ -508,7 +516,7 @@ function renderSettings() {
     tcard.append(h('div', { class: 'listrow' },
       p ? h('span', { class: 'dot', style: `background:${p.color}` }) : h('span', { class: 'dot' }),
       h('div', { class: 'name' }, t.name,
-        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), t.day ? `${dayLabel(t.day)}引落` : null, yen(t.amount)].filter(Boolean).join('・'))),
+        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), spanLabel(t), t.day ? `${dayLabel(t.day)}引落` : null, yen(t.amount)].filter(Boolean).join('・'))),
       h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(t) }, '編集')));
   }
   $view.append(tcard, h('div', { class: 'btnrow' },
@@ -585,7 +593,7 @@ function openNewPage() {
   const preview = h('div', { class: 'note' });
   const upd = () => {
     const yy = Number(ys.value), mm = Number(ms.value);
-    const its = S.templates.filter(t => cycleMatches(t.cycle, yy, mm) && t.cycle?.type !== 'monthly');
+    const its = S.templates.filter(t => appearsIn(t, yy, mm) && (t.cycle?.type !== 'monthly' || t.from || t.to));
     const exists = S.pages[pageKey(yy, mm)];
     preview.textContent = exists ? 'このページはもうあります。作成すると開きます。'
       : its.length ? `この月だけ出る項目: ${its.map(t => t.name).join('、')}` : 'この月だけ出る項目はありません。';
@@ -678,6 +686,14 @@ function openTemplateDialog(t, kind) {
   const yearSel = h('select', null, Array.from({ length: 6 }, (_, i) => now.getFullYear() + i - 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.year || now.getFullYear()) }, v + '年')));
   const monthField = h('label', { class: 'field' }, h('span', null, '何月'), monthSel);
   const yearField = h('label', { class: 'field' }, h('span', null, '次に払う年'), yearSel);
+  const spanSelect = (value, label) => {
+    const months = Array.from({ length: 63 }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth() - 3 + i, 1)).slice(0, 7));
+    if (value && !months.includes(value)) months.push(value);
+    return h('select', { 'aria-label': label }, h('option', { value: '' }, '指定なし'),
+      months.sort().map(k => h('option', { value: k, selected: k === value }, pageLabel(k))));
+  };
+  const from = spanSelect(tp.from, '何月から');
+  const to = spanSelect(tp.to, '何月まで');
   const seg = h('div', { class: 'seg' });
   const drawSeg = () => {
     seg.replaceChildren(...CYCLE_TYPES.map(c => h('button', {
@@ -697,10 +713,16 @@ function openTemplateDialog(t, kind) {
     isExp ? debit.node : null,
     h('div', { class: 'field' }, h('span', null, '出る月'), seg),
     h('div', { class: 'inline' }, monthField, yearField),
+    h('div', { class: 'inline' },
+      h('label', { class: 'field' }, h('span', null, '何月から'), from),
+      h('label', { class: 'field' }, h('span', null, '何月まで'), to)),
+    h('p', { class: 'note' }, `月は給料の月（ページの月）で数えます。12月なら ${periodText(pageKey(now.getFullYear(), 12))} の分です。これから作るページに入り、作成済みのページは変わりません。`),
     h('div', { class: 'btnrow' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (!name.value.trim()) { name.focus(); return; }
+        if (from.value && to.value && from.value > to.value) { alert('「何月まで」が「何月から」より前になっています。'); return; }
         tp.name = name.value.trim(); tp.amount = toInt(amt.value);
+        tp.from = from.value || null; tp.to = to.value || null;
         if (isExp) { tp.groupId = gs.value || null; tp.placeId = ps.value || null; debit.apply(); }
         const c = { type: tp.cycle.type };
         if (['yearly', 'biennial'].includes(c.type)) c.month = Number(monthSel.value);
