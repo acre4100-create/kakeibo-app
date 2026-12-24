@@ -1,0 +1,157 @@
+/* 色は4つの画面で共通。iPhone の設定にかかわらず、いつも暗い色で出す */
+:root {
+  --bg: #17181c;
+  --card: #212328;
+  --ink: #ececf0;
+  --sub: #a3a4ae;
+  --line: #34363d;
+  --raised: #50535f; /* 切り替えボタンの選択中 */
+  --ring: #72747f;
+  --tree: #4f515b;
+  --accent: #3d6fd0; /* 塗り */
+  --accent-ink: #8fb2ff; /* 文字と線 */
+  --good: #2f7d52;
+  --good-ink: #6cc596;
+  --danger: #ff7b70;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 17px;
+  -webkit-text-size-adjust: 100%;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+
+.top {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--bg);
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.top > *, .view > * { max-width: 600px; margin-left: auto; margin-right: auto; }
+h1 { font-size: 20px; margin-top: 0; margin-bottom: 10px; }
+form.addform { display: flex; gap: 8px; }
+input, select {
+  flex: 1; min-width: 0; width: 100%; padding: 11px 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+}
+input:focus, select:focus { outline: 2px solid var(--accent-ink); outline-offset: -1px; }
+
+main.view { padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.sectionhead {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 22px 4px 6px; color: var(--sub); font-size: 14px; font-weight: 600;
+}
+.sectionhead button { background: none; border: none; color: var(--danger); font-size: 14px; padding: 10px 4px; }
+
+.row { position: relative; display: flex; align-items: stretch; }
+.row.root + .row.root, .row:not(.root) + .row.root { border-top: 1px solid var(--line); }
+/* 片手でも押しやすいように、丸だけでなく行全体を押せるようにする */
+.toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  background: none; border: none; text-align: left; padding: 12px 0 12px calc(14px + var(--depth) * var(--indent)); min-height: 54px;
+}
+.mark {
+  width: 28px; height: 28px; flex: none; border-radius: 50%;
+  border: 2px solid var(--cat, var(--ring)); display: flex; align-items: center; justify-content: center;
+  font-size: 15px; color: var(--card);
+}
+.label { overflow-wrap: anywhere; min-width: 0; }
+.row.done .mark { background: var(--cat, var(--good-ink)); border-color: var(--cat, var(--good-ink)); }
+.row.done .name { color: var(--sub); text-decoration: line-through; }
+.more { background: none; border: none; color: var(--sub); font-size: 18px; width: 50px; flex: none; }
+.empty { text-align: center; padding: 40px 16px; color: var(--sub); }
+
+.btn {
+  flex: none; border: 1px solid var(--line); background: var(--card);
+  border-radius: 10px; padding: 10px 16px; font-weight: 600;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--danger); }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+
+dialog {
+  border: none; border-radius: 16px; padding: 18px; width: min(92vw, 460px);
+  background: var(--card); color: var(--ink);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+dialog h2 { font-size: 18px; margin: 0 0 12px; }
+dialog input, dialog select { background: var(--bg); }
+
+#bar {
+  position: fixed; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 11;
+  max-width: 460px; margin: 0 auto; padding: 6px 6px 6px 16px; border-radius: 12px;
+  background: #3a3d46; color: #fff; font-size: 15px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+#bar button { background: none; border: none; color: var(--accent-ink); font-weight: 600; padding: 10px 12px; flex: none; }
+
+/* 分類ごとの色。--cat をタブ、丸、分類名に使う */
+.cat-own { --cat: #7ea8ff; }
+.cat-client { --cat: #f0a15c; }
+.cat-solo { --cat: #6cc596; }
+.cat-personal { --cat: #bd96f0; }
+.seg { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--line); }
+.seg button {
+  flex: 1; border: none; border-radius: 9px; background: none; color: var(--sub);
+  padding: 9px 3px; font-size: 15px; font-weight: 600; white-space: nowrap;
+}
+#todo-tabs button::after { content: ""; display: block; width: 18px; height: 4px; margin: 5px auto 0; border-radius: 2px; background: var(--cat, var(--ring)); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+.top .seg { margin-bottom: 10px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pills button {
+  border: 2px solid var(--line); background: var(--card); color: var(--cat, var(--sub));
+  border-radius: 999px; padding: 8px 10px; font-size: 15px; font-weight: 600;
+}
+.pills button[aria-pressed="true"] { background: var(--cat, var(--sub)); border-color: transparent; color: var(--card); }
+
+#todo-next { display: flex; align-items: center; justify-content: space-between; color: var(--accent-ink); font-size: 15px; font-weight: 600; }
+#todo-next button { background: none; border: none; color: var(--sub); padding: 8px 14px; flex: none; }
+.field { display: block; margin: 14px 0 6px; color: var(--sub); font-size: 14px; font-weight: 600; }
+.btn.wide { width: 100%; margin-top: 16px; color: var(--accent-ink); }
+
+/* ツリーの線。丸の中心（左から 28px）をつなぐ */
+.guide { position: absolute; left: calc(27px + var(--level) * var(--indent)); pointer-events: none; }
+.guide.through { top: 0; bottom: 0; border-left: 2px solid var(--tree); }
+.guide.elbow {
+  top: 0; height: 50%; width: max(2px, calc(var(--indent) - 13px));
+  border-left: 2px solid var(--tree); border-bottom: 2px solid var(--tree); border-bottom-left-radius: 8px;
+}
+.guide.down { top: calc(50% + 14px); bottom: 0; border-left: 2px solid var(--tree); }
+.note { display: block; margin-top: 2px; color: var(--cat, var(--sub)); font-size: 13px; }
+.due { color: var(--sub); }
+.due.late { color: var(--danger); font-weight: 600; }
+.duerow { display: flex; gap: 8px; }
+/* iPhone の日付欄は、そのままだと幅と高さがほかの欄とそろわない */
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+/* 先に終わらせることが残っている */
+.row.waiting .mark { border-style: dashed; }
+.row.waiting .label { color: var(--sub); }
+
+#todo-tabs button { padding-bottom: 7px; }
+.btn.import { display: block; margin: 0 auto; color: var(--accent-ink); }
+
+/* 画面の切り替え */
+.defs { position: absolute; }
+.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--card); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#nav button {
+  background: none; border: none; padding: 8px 0 9px; font-size: 11px; color: var(--sub);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+#nav button[aria-current] { color: var(--accent-ink); font-weight: 600; }

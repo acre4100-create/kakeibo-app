@@ -1,10 +1,10 @@
-'use strict';
 /*
- * 家計簿 — データはこの端末の localStorage にだけ保存します。
- * 外部への通信は一切行いません（CSP で connect-src 'none'）。
+ * 家計簿。保存キーとデータの形は、最初の版から変えていない（入力済みの金額をそのまま使うため）。
  */
+import { app, uid, dayKey, writeStore, closeOnBackdrop } from './util.js';
+import { isBankDay } from './holidays.js';
 
-const STORE_KEY = 'kakeibo.v1';
+export const STORE_KEY = 'kakeibo.v1';
 const SCHEMA = 1;
 
 const PLACE_COLORS = ['#3a9d5d', '#e8892b', '#8e5cc7', '#555555', '#2f6fde', '#c94f7c', '#1f9aa8', '#b08d1a'];
@@ -19,7 +19,6 @@ const CYCLE_TYPES = [
 
 /* ---------- helpers ---------- */
 
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
 const toInt = s => {
   const v = parseInt(String(s).replace(/[^\d-]/g, ''), 10);
@@ -113,8 +112,55 @@ function load() {
     return defaultState();
   }
 }
-function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify(S));
+function save() { return writeStore(STORE_KEY, S); }
+export function reload() { S = load(); }
+export const snapshot = () => S;
+export const isBackup = s => !!s && s.schema === SCHEMA && !!s.settings && !!s.pages && typeof s.pages === 'object'
+  && [s.places, s.groups, s.templates].every(Array.isArray);
+
+/* ---------- カレンダーに出すもの ---------- */
+
+export const payday = () => Number(S.settings.payday) || 25;
+
+const templateOf = item => S.templates.find(t => t.id === item.templateId);
+// 引き落とし日（1〜31、なければ null）。固定の項目は毎月の設定を見るので、作成済みのページにも効く
+const debitDay = item => (templateOf(item) || item).day || null;
+const EXACT = [['', '次の平日'], ['1', '日付どおり']]; // 土日祝に重なったとき。exact が無い項目は「次の平日」
+const dayLabel = day => (day >= 31 ? '月末' : `${day}日`);
+// ページの期間（給料日〜翌月の給料日の前日）の中で、その日にあたる日付。ない日は月末に寄せる
+function debitDate(key, { day, exact }) {
+  const { y, m } = parseKey(key);
+  const month = day >= payday() ? m : m + 1;
+  const last = new Date(y, month, 0).getDate();
+  const date = new Date(y, month - 1, Math.min(day, last));
+  while (!exact && !isBankDay(dayKey(date))) date.setDate(date.getDate() + 1);
+  return dayKey(date);
+}
+
+// 日付の決まっている支払い。引き落とし日があればその日、なければ支払い済みにした日に置く。
+// これからの月でページがまだないときは、固定の項目から見込みを出す（upcoming に見たいページの月を渡す）
+export function payments(upcoming) {
+  const list = Object.entries(S.pages).flatMap(([page, p]) => p.items.filter(i => i.kind === 'expense').map(i => {
+    const day = debitDay(i);
+    const date = day ? debitDate(page, templateOf(i) || i) : i.done && i.doneAt ? dayKey(new Date(i.doneAt)) : null;
+    return { name: i.name, amount: i.amount, done: !!i.done, debit: !!day, date, page };
+  }));
+  const thisMonth = dayKey(new Date()).slice(0, 7);
+  for (const page of upcoming) {
+    if (S.pages[page] || page < thisMonth) continue;
+    const { y, m } = parseKey(page);
+    for (const t of S.templates) {
+      if (t.kind !== 'expense' || !t.day || !cycleMatches(t.cycle, y, m)) continue;
+      list.push({ name: t.name, amount: t.amount, done: false, debit: true, date: debitDate(page, t), page });
+    }
+  }
+  return list.filter(i => i.date);
+}
+// その月の引き出し額。ページがなければ null
+export const withdrawalOf = key => (S.pages[key] ? withdrawal(totals(S.pages[key])).v : null);
+export function openPage(key) {
+  if (S.pages[key]) { S.ui.current = key; S.ui.tab = 'month'; } else S.ui.tab = 'pages';
+  save();
 }
 
 const place = id => S.places.find(p => p.id === id);
@@ -142,7 +188,7 @@ function cycleLabel(c) {
 
 function periodText(key) {
   const { y, m } = parseKey(key);
-  const pd = Number(S.settings.payday) || 25;
+  const pd = payday();
   const end = new Date(y, m, pd - 1); // 翌月 (pd-1) 日。pd=1 のときは当月末
   return `${m}/${pd} 〜 ${end.getMonth() + 1}/${end.getDate()}`;
 }
@@ -196,13 +242,13 @@ function ensureCurrent() {
 
 /* ---------- rendering ---------- */
 
-const $view = document.getElementById('view');
-const $top = document.getElementById('top');
-const $dlg = document.getElementById('dlg');
+const $view = document.getElementById('kk-view');
+const $top = document.getElementById('kk-top');
+const $dlg = document.getElementById('kk-dlg');
 
-function render() {
+export function render() {
   ensureCurrent();
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.ui.tab));
+  document.querySelectorAll('#kk-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === S.ui.tab)));
   $view.replaceChildren();
   $view.classList.toggle('single', S.ui.tab !== 'month');
   renderTop();
@@ -306,6 +352,7 @@ function itemRow(page, item, isIncome) {
   });
   const tags = [];
   if (p) tags.push(p.name);
+  if (debitDay(item)) tags.push(`${dayLabel(debitDay(item))}引き落とし`);
   if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel);
   if (!item.templateId) tags.push('今月だけ');
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
@@ -320,13 +367,18 @@ function itemRow(page, item, isIncome) {
   );
 }
 
-function withdrawCard(t) {
+// 給料日に口座から引き出す額
+function withdrawal(t) {
   const bank = S.places[0];
   const keep = bank ? (t.byPlace[bank.id] || 0) : 0;
   const exact = t.income - keep;
   // 小銭は引き出せないので1000円単位に切り捨て（端数は口座に残る）
   const v = exact > 0 ? Math.floor(exact / 1000) * 1000 : exact;
-  const frac = exact - v;
+  return { bank, keep, exact, v, frac: exact - v };
+}
+
+function withdrawCard(t) {
+  const { bank, keep, exact, v, frac } = withdrawal(t);
   return h('div', { class: 'card withdraw' },
     h('div', { class: 'lbl' }, '今月の引き出し額（1000円単位）'),
     h('div', { class: 'big' + (v < 0 ? ' neg' : '') }, yen(v)),
@@ -426,13 +478,13 @@ function renderSettings() {
     tcard.append(h('div', { class: 'listrow' },
       p ? h('span', { class: 'dot', style: `background:${p.color}` }) : h('span', { class: 'dot' }),
       h('div', { class: 'name' }, t.name,
-        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), yen(t.amount)].join('・'))),
+        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), t.day ? `${dayLabel(t.day)}引き落とし` : null, yen(t.amount)].filter(Boolean).join('・'))),
       h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(t) }, '編集')));
   }
   $view.append(tcard, h('div', { class: 'btnrow' },
     h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(null, 'expense') }, '＋ 支出を追加'),
     h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(null, 'income') }, '＋ 収入を追加')));
-  $view.append(h('p', { class: 'note' }, 'ひな形を変えても、作成済みのページは変わりません。今のページにも反映したいときは、ページを削除して作り直すか、ページ上で金額を直してください。'));
+  $view.append(h('p', { class: 'note' }, 'ひな形を変えても、引き落とし日のほかは、作成済みのページは変わりません。今のページにも反映したいときは、ページを削除して作り直すか、ページ上で金額を直してください。'));
 
   // groups
   $view.append(h('div', { class: 'sectiontitle' }, 'グループ'));
@@ -454,14 +506,12 @@ function renderSettings() {
 
   // backup
   $view.append(h('div', { class: 'sectiontitle' }, 'バックアップ'));
-  const file = h('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
-  file.addEventListener('change', () => importBackup(file.files[0]));
   $view.append(h('div', { class: 'card' },
-    h('p', { class: 'note', style: 'margin-top:0' }, 'データはこの端末の中にだけあります。Safariの履歴・Webサイトデータを消すと消えるので、月に1回くらい書き出して「ファイル」アプリのiCloud Driveに保存してください。'),
+    h('p', { class: 'note', style: 'margin-top:0' }, '家計簿・カレンダー・TODO・買い物を、1つのファイルにまとめて書き出します。データはこの端末の中にだけあります。Safariの履歴・Webサイトデータを消すと消えるので、月に1回くらい書き出して「ファイル」アプリのiCloud Driveに保存してください。'),
     h('div', { class: 'btnrow' },
-      h('button', { class: 'btn primary', type: 'button', onclick: exportBackup }, '書き出す'),
-      h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '読み込む'),
-      file)));
+      h('button', { class: 'btn primary', type: 'button', onclick: () => app.exportAll() }, '書き出す'),
+      h('button', { class: 'btn', type: 'button', onclick: () => app.pickImport() }, '読み込む')),
+    h('p', { class: 'note' }, '単体のTODO・買い物メモから書き出したファイルも、ここで読み込めます。今あるものに足されます。')));
   $view.append(h('p', { class: 'note' }, 'このアプリは外部と通信しません。'));
 }
 
@@ -488,7 +538,7 @@ function openDialog(content) {
   $dlg.showModal();
 }
 function closeDialog() { $dlg.close(); }
-$dlg.addEventListener('click', e => { if (e.target === $dlg) closeDialog(); });
+closeOnBackdrop($dlg);
 
 function openNewPage() {
   const now = new Date();
@@ -531,6 +581,21 @@ function selectFrom(list, value, emptyLabel) {
     list.map(x => h('option', { value: x.id, selected: x.id === value }, x.name)));
 }
 
+// 引き落とし日の入力欄。target は固定の項目か、今月だけの項目
+function debitFields(target) {
+  const day = h('select', null,
+    h('option', { value: '' }, 'なし'),
+    Array.from({ length: 31 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === target.day }, dayLabel(v))));
+  const exact = h('select', null, EXACT.map(([v, name]) => h('option', { value: v, selected: !!v === !!target.exact }, name)));
+  const exactField = h('label', { class: 'field' }, h('span', null, '土日祝なら'), exact);
+  const upd = () => { exactField.style.display = day.value ? '' : 'none'; };
+  day.addEventListener('change', upd); upd();
+  return {
+    node: h('div', { class: 'inline' }, h('label', { class: 'field' }, h('span', null, '引き落とし日'), day), exactField),
+    apply() { target.day = Number(day.value) || null; target.exact = !!exact.value; },
+  };
+}
+
 // ページ上の1項目（今月だけの項目の追加も）
 function openItemDialog(page, item, kind) {
   const isNew = !item;
@@ -540,18 +605,21 @@ function openItemDialog(page, item, kind) {
   const gs = selectFrom(S.groups, it.groupId, 'グループなし');
   const ps = selectFrom(S.places, it.placeId, '置き場所なし');
   const isExp = it.kind === 'expense';
+  const tpl = templateOf(it);
+  const debit = debitFields(tpl || it);
   openDialog([
     h('h2', null, isNew ? (isExp ? '今月だけの支出' : '今月だけの収入') : `${pageLabel(page.key)}の項目`),
     h('label', { class: 'field' }, h('span', null, '名前'), name),
     h('label', { class: 'field' }, h('span', null, '金額（円）'), amt),
     isExp ? h('label', { class: 'field' }, h('span', null, 'グループ'), gs) : null,
     isExp ? h('label', { class: 'field' }, h('span', null, '置き場所'), ps) : null,
-    !isNew && it.templateId ? h('p', { class: 'note' }, 'ここでの変更はこのページだけに反映されます。毎月の設定は「設定」から変えられます。') : null,
+    isExp ? debit.node : null,
+    !isNew && it.templateId ? h('p', { class: 'note' }, isExp && tpl ? '引き落とし日は毎月の設定も変わります。ほかの変更はこのページだけです。' : 'ここでの変更はこのページだけに反映されます。毎月の設定は「設定」から変えられます。') : null,
     h('div', { class: 'btnrow' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (!name.value.trim()) { name.focus(); return; }
         it.name = name.value.trim(); it.amount = toInt(amt.value);
-        if (isExp) { it.groupId = gs.value || null; it.placeId = ps.value || null; }
+        if (isExp) { it.groupId = gs.value || null; it.placeId = ps.value || null; debit.apply(); }
         if (isNew) page.items.push(it);
         save(); closeDialog(); render();
       } }, '保存'),
@@ -573,6 +641,7 @@ function openTemplateDialog(t, kind) {
   const amt = h('input', { type: 'text', inputmode: 'numeric', value: tp.amount || '', placeholder: '0' });
   const gs = selectFrom(S.groups, tp.groupId, 'グループなし');
   const ps = selectFrom(S.places, tp.placeId, '置き場所なし');
+  const debit = debitFields(tp);
   const monthSel = h('select', null, Array.from({ length: 12 }, (_, i) => i + 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.month || now.getMonth() + 1) }, v + '月')));
   const yearSel = h('select', null, Array.from({ length: 6 }, (_, i) => now.getFullYear() + i - 1).map(v => h('option', { value: v, selected: v === Number(tp.cycle.year || now.getFullYear()) }, v + '年')));
   const monthField = h('label', { class: 'field' }, h('span', null, '何月'), monthSel);
@@ -593,13 +662,14 @@ function openTemplateDialog(t, kind) {
     h('label', { class: 'field' }, h('span', null, 'いつもの金額（円）'), amt),
     isExp ? h('label', { class: 'field' }, h('span', null, 'グループ'), gs) : null,
     isExp ? h('label', { class: 'field' }, h('span', null, '置き場所'), ps) : null,
+    isExp ? debit.node : null,
     h('div', { class: 'field' }, h('span', null, '出る月'), seg),
     h('div', { class: 'inline' }, monthField, yearField),
     h('div', { class: 'btnrow' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (!name.value.trim()) { name.focus(); return; }
         tp.name = name.value.trim(); tp.amount = toInt(amt.value);
-        if (isExp) { tp.groupId = gs.value || null; tp.placeId = ps.value || null; }
+        if (isExp) { tp.groupId = gs.value || null; tp.placeId = ps.value || null; debit.apply(); }
         const c = { type: tp.cycle.type };
         if (['yearly', 'biennial'].includes(c.type)) c.month = Number(monthSel.value);
         if (c.type === 'biennial') c.year = Number(yearSel.value);
@@ -616,51 +686,6 @@ function openTemplateDialog(t, kind) {
   ]);
 }
 
-/* ---------- backup ---------- */
-
-async function exportBackup() {
-  const data = JSON.stringify({ ...S, exportedAt: new Date().toISOString() }, null, 2);
-  const d = new Date();
-  const fname = `kakeibo-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
-  const file = new File([data], fname, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: fname }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const url = URL.createObjectURL(file);
-  const a = h('a', { href: url, download: fname });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-function importBackup(f) {
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const s = JSON.parse(r.result);
-      if (!s || s.schema !== SCHEMA || !Array.isArray(s.templates) || typeof s.pages !== 'object') throw new Error('形式が違います');
-      if (!confirm('今のデータを、このバックアップで置き換えます。よろしいですか？')) return;
-      delete s.exportedAt;
-      S = s; S.ui = Object.assign({ current: null, tab: 'month', closed: {} }, S.ui || {});
-      save(); render();
-      alert('読み込みました。');
-    } catch (e) {
-      alert('読み込めませんでした: ' + e.message);
-    }
-  };
-  r.readAsText(f);
-}
-
-/* ---------- boot ---------- */
-
-document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('#kk-tabs button').forEach(b => b.addEventListener('click', () => {
   S.ui.tab = b.dataset.tab; save(); render(); window.scrollTo(0, 0);
 }));
-
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
-}
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-
-render();

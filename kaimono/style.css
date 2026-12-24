@@ -123,3 +123,5 @@ dialog input { background: var(--bg); }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 #undo button { background: none; border: none; color: #9dbdff; font-weight: 600; padding: 10px 12px; flex: none; }
+
+#export { display: block; margin: 8px auto 0; padding: 10px 14px; background: none; border: none; color: var(--accent); font-size: 14px; }

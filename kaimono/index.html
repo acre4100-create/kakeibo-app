@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header id="top">
@@ -27,6 +27,7 @@
   <div id="chips" role="group" aria-label="前に買ったもの" hidden></div>
 </header>
 <main id="view"></main>
+<button type="button" id="export" hidden>家計簿アプリへ移すために書き出す</button>
 <div id="undo" role="status" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgtitle">
   <form id="edit" autocomplete="off">
@@ -45,6 +46,6 @@
   <div id="histlist"></div>
   <button class="btn" type="button" id="histclose">閉じる</button>
 </dialog>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

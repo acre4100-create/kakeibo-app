@@ -177,6 +177,8 @@ function render() {
   const done = trees.filter(isDone).sort((a, b) => lastDone(b) - lastDone(a));
   const doneItems = done.flatMap(flat);
 
+  $('export').hidden = !(items.length);
+
   const view = $('view');
   view.replaceChildren();
   if (todo.length) {
@@ -237,6 +239,21 @@ function showBar(text, label, action) {
     el('button', { type: 'button', onclick: () => { if (action()) hide(); } }, label));
   $('bar').hidden = false;
   barTimer = setTimeout(hide, BAR_MS);
+}
+
+// 家計簿の中のTODOへ移すためのファイルを書き出す
+async function exportData() {
+  const name = 'todo-export.json';
+  const data = JSON.stringify({ app: 'todo', schema: 2, items, exportedAt: new Date().toISOString() }, null, 2);
+  const file = new File([data], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = el('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function openEdit(id) {
@@ -309,6 +326,7 @@ $('del').addEventListener('click', () => {
   if (removed.length) removeItems(removed);
 });
 
+$('export').addEventListener('click', exportData);
 $('cancel').addEventListener('click', () => $('dlg').close());
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 
