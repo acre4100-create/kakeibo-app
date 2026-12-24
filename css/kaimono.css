@@ -1,8 +1,8 @@
 /* 買い物の画面だけのもの */
 .seg .n { margin-left: 6px; font-variant-numeric: tabular-nums; }
 #buy-editcat { margin-top: 12px; }
-#screen-kaimono .view .row + .row, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
-#screen-kaimono .toggle, #buy-histlist .toggle { padding-left: 14px; }
+#screen-kaimono .card > * + *, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
+#screen-kaimono .toggle, #buy-histlist .toggle { padding: 10px 0 10px 14px; }
 
 /* 前に買ったもの。横に流して見る */
 #buy-chips { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
@@ -18,3 +18,18 @@
 #buy-histlist .toggle:disabled { color: var(--sub); cursor: default; }
 .plus { flex: none; width: 1.2em; text-align: center; color: var(--accent-ink); font-size: 20px; font-weight: 600; }
 .toggle:disabled .plus { color: var(--good-ink); }
+
+/* 「その他」のメモと候補 */
+#screen-kaimono .note { white-space: pre-line; }
+.cands { padding: 0 14px 10px 54px; }
+.cand { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); color: var(--ink); font-size: 15px; text-decoration: none; }
+.cand .label { flex: 1; }
+.cand .price { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cand .icon { flex: none; width: 18px; height: 18px; color: var(--accent-ink); }
+/* URLのない候補も、金額の位置をそろえる */
+.cand:not(a) { padding-right: 28px; }
+#buy-memo { display: block; resize: none; }
+.optedit { display: grid; gap: 6px; }
+.optedit + .optedit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.optedit > div { display: flex; gap: 6px; }
+.optedit > div:first-child input:last-child { flex: 0 0 116px; width: 116px; text-align: right; }

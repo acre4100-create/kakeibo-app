@@ -2,7 +2,7 @@
  * カレンダー。予定のほかに、TODOの期限、給料日と引き落とし、買ったものを日付ごとに並べる。
  * ここで保存するのは予定だけで、ほかは各画面のデータをそのつど読む。
  */
-import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop } from './util.js';
+import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
 import { makeWheel } from './wheel.js';
 import { holidayName } from './holidays.js';
 import * as todo from './todo.js';
@@ -14,7 +14,6 @@ const WEEK = '日月火水木金土';
 const MAX_CHIPS = 3; // 1日のマスに出す予定の行数
 
 const $ = id => document.getElementById('cal-' + id);
-const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
 const dateOf = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
 
 // { id, name, date, end, time, endTime } の配列
