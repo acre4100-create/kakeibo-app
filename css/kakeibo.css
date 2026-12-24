@@ -115,3 +115,10 @@ dialog.kk { padding: 0; }
 .kk .withdraw { border-color: var(--accent-ink); }
 .kk .withdraw .lbl { font-size: 12px; color: var(--sub); }
 .kk .withdraw .big { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; color: var(--accent-ink); }
+
+/* 財布 */
+.kk .sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.kk .planform { display: flex; gap: 8px; margin-top: 4px; }
+.kk .planform input { flex: 1; min-width: 0; }
+.kk .planform .planamt { flex: 0 0 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.kk .planform .btn { flex: none; }

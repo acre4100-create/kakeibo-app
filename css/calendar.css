@@ -4,45 +4,48 @@
 #screen-calendar .top { padding-left: 6px; padding-right: 6px; padding-bottom: 4px; }
 #screen-calendar .view { padding: 0 6px 16px; }
 .calhead { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; }
-.calhead h1 { flex: 1; margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+.calhead h1 { flex: 1; margin: 0; font-size: 19px; }
 .calhead button { background: none; border: none; color: var(--accent-ink); min-width: 44px; min-height: 44px; font-size: 28px; line-height: 1; }
 .calhead #cal-today { font-size: 15px; font-weight: 600; }
-.week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: var(--sub); }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); padding-left: 7px; font-size: 11px; color: var(--sub); }
 .week span { color: var(--day, var(--sub)); }
 
-#cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+#screen-calendar .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .day {
-  display: flex; flex-direction: column; gap: 2px; min-height: 68px; padding: 3px 2px;
-  background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 8px; text-align: left;
+  display: flex; flex-direction: column; gap: 1px; min-height: 64px; padding: 2px;
+  background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 6px; text-align: left;
 }
+/* 日付の右の空きに印を置き、その下を予定3行に使う */
+.dayline { display: flex; align-items: center; gap: 1px; height: 18px; margin-right: -2px; }
 .day .num {
-  align-self: center; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; text-align: center;
-  font-size: 14px; font-variant-numeric: tabular-nums; color: var(--day, var(--ink));
+  min-width: 18px; height: 18px; line-height: 18px; padding: 0 2px; border-radius: 9px; text-align: center;
+  font-size: 12px; letter-spacing: -.02em; color: var(--day, var(--ink));
 }
 .day[aria-current] .num { background: var(--day, var(--ink)); color: var(--bg); font-weight: 700; }
 .day[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent-ink); }
 .day.out > * { opacity: .4; }
 .chip {
   display: block; width: 100%; overflow: hidden; white-space: nowrap; border-radius: 3px;
-  padding: 0 3px; font-size: 10px; line-height: 14px; font-weight: 600;
+  padding: 0 2px; font-size: 9px; line-height: 13px; font-weight: 600; letter-spacing: -.02em;
 }
 .chip.event { background: var(--accent); color: #fff; }
 .chip.task { box-shadow: inset 0 0 0 1px var(--cat, var(--ring)); color: var(--cat, var(--ink)); }
 .chip.task.late { box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
 .chip.payday { background: var(--good); color: #fff; }
 .chip.done { text-decoration: line-through; opacity: .6; }
-.marks { display: flex; align-items: center; justify-content: center; gap: 4px; height: 16px; color: var(--sub); }
-.marks .icon { width: 12px; height: 12px; stroke-width: 2.4; }
-.marks .icon.due { width: 15px; height: 15px; padding: 2px; border-radius: 50%; background: #e3b94f; color: #17181c; stroke-width: 3; }
-.marks .rest { font-size: 10px; font-weight: 600; }
+.marks { display: flex; align-items: center; gap: 1px; color: var(--sub); }
+.marks .icon { width: 9px; height: 9px; stroke-width: 2.2; }
+.marks .icon.due { color: var(--ink); }
+.marks .icon:not(.due):has([href='#i-yen']) { opacity: .5; }
+.marks .rest { font-size: 8px; letter-spacing: -.02em; font-weight: 600; }
 
-.dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 10px 10px; }
-.dayhead h2 { margin: 0; font-size: 18px; }
-#cal-holiday { color: var(--danger); font-size: 13px; font-weight: 600; white-space: nowrap; }
-#cal-day { padding: 0 10px; }
-#cal-day .empty { padding: 20px 16px; }
-#cal-day .toggle { padding-left: 14px; }
-#cal-day .row.late .name { color: var(--danger); }
+.dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 8px; }
+.dayhead h2 { margin: 0; font-size: 16px; }
+.holiday { color: var(--danger); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.daybody { padding: 0 10px; }
+.daybody .empty { padding: 20px 16px; }
+.daybody .toggle { padding-left: 14px; }
+.daybody .row.late .name { color: var(--danger); }
 .time, .lead { flex: none; width: 46px; font-weight: 600; font-size: 14px; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 .lead { display: flex; justify-content: center; width: 28px; color: var(--good-ink); }
 .grow { flex: 1; }
@@ -50,3 +53,36 @@
 .go { flex: none; padding-right: 14px; color: var(--sub); }
 #cal-kind { margin-bottom: 12px; }
 .day.out[aria-pressed="true"] > * { opacity: 1; }
+
+/* 何日も続く予定の帯。隣のマスの上まで伸ばすので、押したときは下のマスに通す */
+.chip.span {
+  position: relative; z-index: 1; pointer-events: none;
+  width: calc(100% * var(--days) + 4px * (var(--days) - 1)); /* 4px = マスの左右の余白 */
+}
+.chip.span.from { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.chip.span.on { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.time span { display: block; }
+.time span + span { color: var(--sub); }
+
+/* 予定の入力 */
+.switchrow { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; font-weight: 600; }
+.switch {
+  -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 50px; height: 30px; padding: 0; margin: 0;
+  border: none; border-radius: 15px; background: var(--raised); transition: background .15s;
+}
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch:checked { background: var(--good); }
+.switch:checked::after { transform: translateX(20px); }
+.when { display: flex; align-items: center; gap: 10px; }
+.wheels {
+  flex: none; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 10px;
+  background: linear-gradient(var(--raised), var(--raised)) center / 100% 32px no-repeat var(--bg);
+}
+/* 3行ぶん見せて、真ん中の行を選ぶ。1行 32px は wheel.js の ROW と合わせる */
+.wheel {
+  width: 46px; height: 96px; padding: 32px 0; overflow-y: scroll; overscroll-behavior: contain;
+  scroll-snap-type: y mandatory; scrollbar-width: none; touch-action: pan-y;
+}
+.wheel::-webkit-scrollbar { display: none; }
+.wheel .opt { height: 32px; line-height: 32px; text-align: center; scroll-snap-align: center; color: var(--sub); font-variant-numeric: tabular-nums; cursor: pointer; }
+.wheel .opt.on { color: var(--ink); font-weight: 600; }

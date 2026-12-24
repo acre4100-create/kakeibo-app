@@ -37,14 +37,7 @@
     </div>
     <div class="week" aria-hidden="true"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
   </header>
-  <main class="view">
-    <div id="cal-grid"></div>
-    <div class="dayhead">
-      <h2><span id="cal-daytitle"></span> <span id="cal-holiday"></span></h2>
-      <button class="btn primary" type="button" id="cal-add">＋ 書く</button>
-    </div>
-    <div id="cal-day"></div>
-  </main>
+  <main id="cal-view" class="view"></main>
 </section>
 
 <section id="screen-todo" hidden>
@@ -79,6 +72,7 @@
     <div id="kk-tabs" class="tabs" role="group" aria-label="家計簿の画面">
       <button data-tab="month" type="button">今月</button>
       <button data-tab="split" type="button">振り分け</button>
+      <button data-tab="wallet" type="button">財布</button>
       <button data-tab="pages" type="button">ページ</button>
       <button data-tab="settings" type="button">設定</button>
     </div>
@@ -100,13 +94,17 @@
     <h2 id="cal-dlgtitle"></h2>
     <div id="cal-kind" class="seg" role="group" aria-label="種類"></div>
     <input id="cal-name" type="text" placeholder="内容" aria-label="内容" enterkeyhint="done" maxlength="100">
-    <label class="field" for="cal-date" id="cal-datelabel">日付</label>
-    <input id="cal-date" type="date" required>
-    <div id="cal-timebox">
-      <label class="field" for="cal-time">時間</label>
-      <div class="duerow">
-        <input id="cal-time" type="time">
-        <button class="btn" type="button" id="cal-timeclear">なし</button>
+    <label class="switchrow" id="cal-alldaybox">終日 <input id="cal-allday" type="checkbox" role="switch" class="switch"></label>
+    <label class="field" for="cal-date" id="cal-datelabel">開始</label>
+    <div class="when">
+      <input id="cal-date" type="date" required>
+      <div id="cal-starttime" class="wheels"></div>
+    </div>
+    <div id="cal-endbox">
+      <label class="field" for="cal-end">終了</label>
+      <div class="when">
+        <input id="cal-end" type="date" required>
+        <div id="cal-endtime" class="wheels"></div>
       </div>
     </div>
     <div id="cal-catbox">

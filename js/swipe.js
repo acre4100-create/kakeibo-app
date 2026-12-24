@@ -64,14 +64,13 @@ export function slide(node, from, to = [0, 0]) {
 const EDGE_PX = 20; // 画面の端は、iPhone の「戻る」に譲る
 
 /*
- * section の上のタブを、左右のスワイプで切り替える。動くのは view（タブの下の中身）だけ。
- * tabs は { ids(), current(), preview(id, box), select(id) }。preview は、そのタブの中身を box に描くだけで切り替えない。
+ * section の上のタブ（カレンダーなら月）を、左右のスワイプで切り替える。動くのは view（タブの下の中身）だけ。
+ * tabs は { neighbor(step), preview(id, box), select(id) }。neighbor は、となりがなければ undefined。preview は、そのタブの中身を box に描くだけで切り替えない。
  */
 export function swipeTabs(section, view, tabs) {
   let drag = null; // { next: となりのタブ, box: その中身, dx }
   let settle = () => {}; // 滑っている途中なら、すぐに終わらせる
 
-  const neighbor = step => tabs.ids()[tabs.ids().indexOf(tabs.current()) + step];
   // view に重ねる箱。ページのスクロールとは別に、画面の中の決まった高さに置く
   const makeBox = top => {
     const box = document.createElement('div');
@@ -109,7 +108,7 @@ export function swipeTabs(section, view, tabs) {
     },
     begin() { drag = { next: undefined, box: null, dx: 0 }; },
     move(dx) {
-      peek(neighbor(dx < 0 ? 1 : -1));
+      peek(tabs.neighbor(dx < 0 ? 1 : -1));
       drag.dx = drag.box ? dx : dx / 4; // その先にタブがなければ、重くして端だと伝える
       view.style.transform = `translateX(${drag.dx}px)`;
       if (drag.box) drag.box.style.transform = `translateX(${dx - Math.sign(dx) * innerWidth}px)`;
@@ -118,7 +117,7 @@ export function swipeTabs(section, view, tabs) {
       const { next, box, dx, top } = drag;
       const side = Math.sign(dx) * innerWidth;
       view.style.transform = '';
-      if (!step || !box || next !== neighbor(step)) {
+      if (!step || !box || next !== tabs.neighbor(step)) {
         run([slide(view, [dx, 0]), ...(box ? [slide(box, [dx - side, 0], [-side, 0])] : [])], box ? [box] : []);
         return;
       }

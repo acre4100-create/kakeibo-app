@@ -1,7 +1,7 @@
 /*
  * 家計簿。保存キーとデータの形は、最初の版から変えていない（入力済みの金額をそのまま使うため）。
  */
-import { app, uid, dayKey, writeStore, closeOnBackdrop } from './util.js';
+import { app, uid, dayKey, writeStore, showBar, closeOnBackdrop } from './util.js';
 import { isBankDay } from './holidays.js';
 
 export const STORE_KEY = 'kakeibo.v1';
@@ -263,7 +263,7 @@ export function render() {
   drawTab();
 }
 
-const TABS = { month: renderMonth, split: renderSplit, pages: renderPages, settings: renderSettings };
+const TABS = { month: renderMonth, split: renderSplit, wallet: renderWallet, pages: renderPages, settings: renderSettings };
 function drawTab() {
   $view.replaceChildren();
   $view.classList.toggle('single', S.ui.tab !== 'month');
@@ -279,8 +279,7 @@ function selectTab(id) {
 
 // スワイプで切り替えるため（swipe.js）
 export const tabs = {
-  ids: () => Object.keys(TABS),
-  current: () => S.ui.tab,
+  neighbor: step => Object.keys(TABS)[Object.keys(TABS).indexOf(S.ui.tab) + step],
   preview(id, box) {
     const keep = [$view, S.ui.tab];
     [$view, S.ui.tab] = [box, id];
@@ -292,7 +291,7 @@ export const tabs = {
 
 function renderTop() {
   const keys = Object.keys(S.pages).sort().reverse();
-  const titles = { month: null, split: null, pages: 'ページ', settings: '設定' };
+  const titles = { month: null, split: null, wallet: null, pages: 'ページ', settings: '設定' };
   $top.replaceChildren();
   if (titles[S.ui.tab]) {
     $top.append(h('h1', null, titles[S.ui.tab]));
@@ -376,7 +375,7 @@ function groupCard(page, gid, its) {
   return card;
 }
 
-function itemRow(page, item, isIncome) {
+function itemRow(page, item, isIncome, planned = false) {
   const p = place(item.placeId);
   const amt = h('input', {
     class: 'amt', inputmode: 'numeric', type: 'text', value: item.amount ? item.amount.toLocaleString('ja-JP') : '',
@@ -390,7 +389,7 @@ function itemRow(page, item, isIncome) {
   if (p) tags.push(p.name);
   // 1段に収めるため、「2年に1回・3月（次は…）」は「2年に1回」だけにする
   if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel.split('・')[0]);
-  if (!item.templateId) tags.push('今月だけ');
+  if (!item.templateId && !planned) tags.push('今月だけ');
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
     isIncome ? null : h('button', {
       class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
@@ -398,7 +397,7 @@ function itemRow(page, item, isIncome) {
     }, item.done ? '✓' : ''),
     p ? h('span', { class: 'dot', style: `background:${p.color}` }) : null,
     h('div', { class: 'body' },
-      h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => openItemDialog(page, item) },
+      h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item)) },
         h('span', { class: 'name' }, item.name),
         tags.length ? h('span', { class: 'tag' }, tags.join('・')) : null),
       amt),
@@ -465,6 +464,84 @@ function renderSplit() {
         h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
         h('div', { class: 'amt' }, yen(i.amount)))))));
   }
+}
+
+/* ---------- 財布 ---------- */
+
+/*
+ * 財布に入る額から、財布で払うものを引いて余裕を出す。
+ * - 入る額は「振り分け」の財布と同じ（財布の支出 ＋ 余り）。余りは財布の支出を引いたあとの額なので、足して戻す
+ * - 決まった支出は家計簿の項目そのもの。ここで消し込むと「今月」でも済みになる
+ * - 予定（page.plans）は財布の中だけのメモで、家計簿の合計や引き出し額には入れない
+ */
+function walletOf(page) {
+  const id = S.settings.remainderPlaceId;
+  const t = totals(page);
+  const fixed = page.items.filter(i => i.kind === 'expense' && i.placeId === id);
+  const plans = page.plans || [];
+  const all = [...fixed, ...plans];
+  const sum = list => list.reduce((a, i) => a + i.amount, 0);
+  const income = (t.byPlace[id] || 0) + t.rest;
+  const left = income - sum(all.filter(i => i.done));
+  const ahead = sum(all.filter(i => !i.done));
+  return { fixed, plans, income, left, ahead, spare: left - ahead };
+}
+
+function renderWallet() {
+  const page = currentPage();
+  if (!page) return noPage();
+  const w = walletOf(page);
+  const line = (label, value) => h('div', null, h('div', { class: 'lbl' }, label), h('div', { class: value < 0 ? 'neg' : '' }, yen(value)));
+  $view.append(h('div', { class: 'card withdraw' },
+    h('div', { class: 'lbl' }, '残りの余裕'),
+    h('div', { class: 'big' + (w.spare < 0 ? ' neg' : '') }, yen(w.spare)),
+    h('div', { class: 'sums' }, line('財布に入る額', w.income), line('いまの残り', w.left), line('これから払う', w.ahead))));
+
+  const list = (title, items, planned) => [
+    h('div', { class: 'sectiontitle' }, title),
+    items.length
+      ? h('div', { class: 'card group' }, h('div', { class: 'rows' }, items.map(i => itemRow(page, i, false, planned))))
+      : null,
+  ];
+  $view.append(...list('決まった支出', w.fixed, false).filter(Boolean));
+  if (!w.fixed.length) $view.append(h('p', { class: 'note' }, `置き場所が「${place(S.settings.remainderPlaceId)?.name || '財布'}」の支出が、ここに出ます。`));
+  $view.append(...list('予定の支出', w.plans, true).filter(Boolean));
+
+  const name = h('input', { type: 'text', placeholder: '例: 飲み会', 'aria-label': '予定の名前', maxlength: '100', enterkeyhint: 'next' });
+  const amount = h('input', { type: 'text', inputmode: 'numeric', placeholder: '¥0', 'aria-label': '予定の金額', class: 'planamt' });
+  $view.append(h('form', {
+    class: 'planform', autocomplete: 'off',
+    onsubmit: e => {
+      e.preventDefault();
+      if (!name.value.trim() && !toInt(amount.value)) { name.focus(); return; }
+      page.plans = [...w.plans, { id: uid(), name: name.value.trim() || '予定', amount: toInt(amount.value), done: false, doneAt: null }];
+      save(); render();
+      $view.querySelector('.planform input').focus(); // 続けて書けるように、キーボードを閉じない
+    },
+  }, name, amount, h('button', { class: 'btn primary', type: 'submit' }, '追加')));
+  $view.append(h('p', { class: 'note' }, '予定の支出は、この画面だけのメモです。「今月」の合計や引き出し額には入りません。'));
+}
+
+function openPlanDialog(page, plan) {
+  const name = h('input', { type: 'text', value: plan.name });
+  const amount = h('input', { type: 'text', inputmode: 'numeric', value: plan.amount || '', placeholder: '0' });
+  openDialog([
+    h('h2', null, '予定の支出'),
+    h('label', { class: 'field' }, h('span', null, '名前'), name),
+    h('label', { class: 'field' }, h('span', null, '金額（円）'), amount),
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => {
+        if (!name.value.trim()) { name.focus(); return; }
+        plan.name = name.value.trim(); plan.amount = toInt(amount.value);
+        save(); closeDialog(); render();
+      } }, '保存'),
+      h('button', { class: 'btn danger', type: 'button', onclick: () => {
+        page.plans = page.plans.filter(x => x.id !== plan.id);
+        save(); closeDialog(); render();
+        showBar(`「${plan.name}」を消しました`, '元に戻す', () => { page.plans.push(plan); const ok = save(); app.refresh(); return ok; });
+      } }, '削除'),
+      h('button', { class: 'btn', type: 'button', onclick: closeDialog }, 'キャンセル')),
+  ]);
 }
 
 function renderPages() {

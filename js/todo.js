@@ -175,8 +175,10 @@ export function render() {
 
 // スワイプで切り替えるため（swipe.js）
 export const tabs = {
-  ids: () => ['', ...CATS.map(c => c.id)],
-  current: () => tab,
+  neighbor(step) {
+    const ids = ['', ...CATS.map(c => c.id)];
+    return ids[ids.indexOf(tab) + step];
+  },
   preview(id, box) {
     const keep = tab;
     tab = id;

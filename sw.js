@@ -2,11 +2,11 @@
 // 入力したデータはここでは扱わない（localStorage にのみ保存）。
 // 単体の買い物メモ・TODOと同じオリジンなので、触るのは kakeibo- で始まるキャッシュだけ。
 const PREFIX = 'kakeibo-';
-const CACHE = PREFIX + 'v12';
+const CACHE = PREFIX + 'v16';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'css/base.css', 'css/calendar.css', 'css/kaimono.css', 'css/kakeibo.css',
-  'js/main.js', 'js/util.js', 'js/swipe.js', 'js/backup.js', 'js/holidays.js',
+  'js/main.js', 'js/util.js', 'js/swipe.js', 'js/wheel.js', 'js/backup.js', 'js/holidays.js',
   'js/calendar.js', 'js/todo.js', 'js/kaimono.js', 'js/kakeibo.js',
 ];
 self.addEventListener('install', e => {
