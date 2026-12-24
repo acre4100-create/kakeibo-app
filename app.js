@@ -261,14 +261,13 @@ function renderMonth() {
   // expense groups
   left.append(h('div', { class: 'sectiontitle' }, '支出'));
   const exps = page.items.filter(i => i.kind === 'expense');
-  const groupIds = [...S.groups.map(g => g.id), ...new Set(exps.map(i => i.groupId).filter(id => !group(id)))];
-  for (const gid of groupIds) {
-    const its = exps.filter(i => (i.groupId || null) === (gid || null));
-    if (!its.length) continue;
-    left.append(groupCard(page, gid, its));
+  for (const g of S.groups) {
+    const its = exps.filter(i => i.groupId === g.id);
+    if (its.length) left.append(groupCard(page, g.id, its));
   }
-  const ungrouped = exps.filter(i => !i.groupId);
-  if (ungrouped.length) left.append(groupCard(page, null, ungrouped));
+  // グループなし・削除済みグループの項目は「その他」1枚にまとめる
+  const others = exps.filter(i => !group(i.groupId));
+  if (others.length) left.append(groupCard(page, null, others));
 
   left.append(h('div', { class: 'btnrow' },
     h('button', { class: 'btn', type: 'button', onclick: () => openItemDialog(page, null, 'expense') }, '＋ 今月だけの支出'),
