@@ -170,7 +170,7 @@ function dayParts(key, d) {
   const head = el('div', { className: 'dayhead' },
     el('h2', {}, `${date.getMonth() + 1}月${date.getDate()}日(${WEEK[date.getDay()]}) `,
       el('span', { className: 'holiday' }, holidayName(key))),
-    el('button', { type: 'button', className: 'btn primary', onclick: () => openEdit(null) }, '＋ 書く'));
+    el('button', { type: 'button', className: 'btn primary', onclick: () => openEdit(null) }, '＋ 追加'));
 
   const rows = [
     ...d.events.map(eventRow),
@@ -226,7 +226,7 @@ function openEdit(event) {
   editingId = event ? event.id : null;
   kind = 'event';
   todoCat = null;
-  $('dlgtitle').textContent = event ? '予定を直す' : '書き足す';
+  $('dlgtitle').textContent = event ? '予定を直す' : '追加';
   $('name').value = event ? event.name : '';
   $('date').value = event ? event.date : selected;
   $('time').value = (event && event.time) || '';

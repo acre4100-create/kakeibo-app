@@ -2,7 +2,7 @@
 // 入力したデータはここでは扱わない（localStorage にのみ保存）。
 // 単体の買い物メモ・TODOと同じオリジンなので、触るのは kakeibo- で始まるキャッシュだけ。
 const PREFIX = 'kakeibo-';
-const CACHE = PREFIX + 'v14';
+const CACHE = PREFIX + 'v15';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'css/base.css', 'css/calendar.css', 'css/kaimono.css', 'css/kakeibo.css',
