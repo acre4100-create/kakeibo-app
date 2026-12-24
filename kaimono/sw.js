@@ -2,7 +2,7 @@
 // 買い物メモの中身はここでは扱わない（localStorage にのみ保存）。
 // 家計簿と同じオリジンなので、触るのは kaimono- で始まるキャッシュだけ。
 const PREFIX = 'kaimono-';
-const CACHE = PREFIX + 'v2';
+const CACHE = PREFIX + 'v3';
 const FILES = ['./', 'index.html', 'style.css?v=2', 'app.js?v=2', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
