@@ -6,14 +6,18 @@
  */
 
 const STORE_KEY = 'kaimono.v1';
+const TAB_KEY = 'kaimono.tab';
+const CATS = [{ id: 'daily', name: '日用品・食品' }, { id: 'other', name: 'その他' }];
 const UNDO_MS = 8000;
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-// { id, name, doneAt } の配列。新しいものが先頭
+// { id, name, cat, doneAt } の配列。新しいものが先頭
 let items = load();
+let tab = localStorage.getItem(TAB_KEY) === 'other' ? 'other' : 'daily';
 let editingId = null;
+let editingCat = tab;
 let undoTimer = 0;
 
 function load() {
@@ -45,6 +49,27 @@ function el(tag, props, ...children) {
   return node;
 }
 
+// 選んだ分類が押された状態になる切り替えボタン
+function catButtons(selected, onpick, counts) {
+  return CATS.map(c => {
+    const b = el('button', { type: 'button', onclick: () => onpick(c.id) }, c.name);
+    if (counts && counts[c.id]) b.append(el('span', { className: 'n' }, String(counts[c.id])));
+    b.setAttribute('aria-pressed', String(c.id === selected));
+    return b;
+  });
+}
+
+function selectTab(id) {
+  tab = id;
+  try { localStorage.setItem(TAB_KEY, id); } catch (e) { console.error(e); }
+  render();
+  window.scrollTo(0, 0);
+}
+
+function drawEditCat() {
+  $('editcat').replaceChildren(...catButtons(editingCat, id => { editingCat = id; drawEditCat(); }));
+}
+
 function row(item) {
   const done = !!item.doneAt;
   const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => toggleItem(item.id) },
@@ -58,9 +83,13 @@ function row(item) {
 }
 
 function render() {
-  const todo = items.filter(i => !i.doneAt);
-  const done = items.filter(i => i.doneAt).sort((a, b) => b.doneAt - a.doneAt);
-  $('count').textContent = todo.length ? `あと${todo.length}つ` : '';
+  const shown = items.filter(i => i.cat === tab);
+  const todo = shown.filter(i => !i.doneAt);
+  const done = shown.filter(i => i.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+  // 分類ごとの、まだ買っていない数
+  const counts = {};
+  for (const i of items) if (!i.doneAt) counts[i.cat] = (counts[i.cat] || 0) + 1;
+  $('tabs').replaceChildren(...catButtons(tab, selectTab, counts));
 
   const view = $('view');
   view.replaceChildren();
@@ -82,7 +111,7 @@ function toggleItem(id) {
 }
 
 function clearDone() {
-  removeItems(items.filter(i => i.doneAt));
+  removeItems(items.filter(i => i.doneAt && i.cat === tab));
 }
 
 function removeItems(removed) {
@@ -106,13 +135,15 @@ function openEdit(id) {
   if (!item) return;
   editingId = id;
   $('editname').value = item.name;
+  editingCat = item.cat;
+  drawEditCat();
   $('dlg').showModal();
 }
 
 $('add').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('name').value.trim();
-  if (name && commit([{ id: uid(), name, doneAt: null }, ...items])) {
+  if (name && commit([{ id: uid(), name, cat: tab, doneAt: null }, ...items])) {
     $('name').value = '';
     window.scrollTo(0, 0);
   }
@@ -122,7 +153,7 @@ $('add').addEventListener('submit', e => {
 $('edit').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('editname').value.trim();
-  if (name && commit(items.map(i => (i.id === editingId ? { ...i, name } : i)))) $('dlg').close();
+  if (name && commit(items.map(i => (i.id === editingId ? { ...i, name, cat: editingCat } : i)))) $('dlg').close();
 });
 $('del').addEventListener('click', () => {
   $('dlg').close();

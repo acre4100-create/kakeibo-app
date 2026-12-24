@@ -42,9 +42,17 @@ button { cursor: pointer; touch-action: manipulation; }
   padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
   border-bottom: 1px solid var(--line);
 }
-#top h1, #add, #view { max-width: 600px; margin-left: auto; margin-right: auto; }
+#top h1, #tabs, #add, #view { max-width: 600px; margin-left: auto; margin-right: auto; }
 h1 { font-size: 20px; margin-top: 0; margin-bottom: 10px; }
-#count { font-size: 14px; font-weight: 400; color: var(--sub); margin-left: 6px; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--line); }
+.seg button {
+  flex: 1; border: none; border-radius: 9px; background: none; color: var(--sub);
+  padding: 9px 6px; font-size: 15px; font-weight: 600;
+}
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
+.seg .n { margin-left: 6px; font-variant-numeric: tabular-nums; }
+#tabs { margin-bottom: 10px; }
+#editcat { margin-top: 12px; }
 #add { display: flex; gap: 8px; }
 input {
   flex: 1; min-width: 0; width: 100%; padding: 11px 12px;

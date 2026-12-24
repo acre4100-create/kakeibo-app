@@ -18,7 +18,8 @@
 </head>
 <body>
 <header id="top">
-  <h1>買い物メモ <span id="count" aria-live="polite"></span></h1>
+  <h1>買い物メモ</h1>
+  <div id="tabs" class="seg" role="group" aria-label="分類"></div>
   <form id="add" autocomplete="off">
     <input id="name" type="text" placeholder="買うものを書く" aria-label="買うもの" enterkeyhint="done" maxlength="100">
     <button class="btn primary" type="submit">追加</button>
@@ -30,6 +31,7 @@
   <form id="edit" autocomplete="off">
     <h2 id="dlgtitle">メモを直す</h2>
     <input id="editname" type="text" aria-label="買うもの" enterkeyhint="done" maxlength="100">
+    <div id="editcat" class="seg" role="group" aria-label="分類"></div>
     <div class="btnrow">
       <button class="btn primary" type="submit">保存</button>
       <button class="btn danger" type="button" id="del">削除</button>
