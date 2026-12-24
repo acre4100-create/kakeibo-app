@@ -24,6 +24,7 @@
     <input id="name" type="text" placeholder="買うものを書く" aria-label="買うもの" enterkeyhint="done" maxlength="100">
     <button class="btn primary" type="submit">追加</button>
   </form>
+  <div id="chips" role="group" aria-label="前に買ったもの" hidden></div>
 </header>
 <main id="view"></main>
 <div id="undo" role="status" hidden></div>
@@ -38,6 +39,11 @@
       <button class="btn" type="button" id="cancel">キャンセル</button>
     </div>
   </form>
+</dialog>
+<dialog id="hist" aria-labelledby="histtitle">
+  <h2 id="histtitle">前に買ったもの</h2>
+  <div id="histlist"></div>
+  <button class="btn" type="button" id="histclose">閉じる</button>
 </dialog>
 <script src="app.js"></script>
 </body>

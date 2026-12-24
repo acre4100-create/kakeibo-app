@@ -14,7 +14,10 @@ const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 // { id, name, cat, doneAt } の配列。新しいものが先頭
-let items = load();
+let items;
+// 「日用品・食品」で買ったことのあるもの { name, count, lastAt } の配列
+let history;
+load();
 let tab = localStorage.getItem(TAB_KEY) === 'other' ? 'other' : 'daily';
 let editingId = null;
 let editingCat = tab;
@@ -23,22 +26,25 @@ let undoTimer = 0;
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem(STORE_KEY));
-    return data && Array.isArray(data.items) ? data.items : [];
+    items = data && Array.isArray(data.items) ? data.items : [];
+    history = data && Array.isArray(data.history) ? data.history : [];
   } catch (e) {
     console.error(e);
-    return [];
+    items = [];
+    history = [];
   }
 }
 
-function commit(next) {
+function commit(next, nextHistory = history) {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ schema: 1, items: next }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ schema: 1, items: next, history: nextHistory }));
   } catch (e) {
     console.error(e);
     alert('保存できませんでした。端末の空き容量や、プライベートブラウズになっていないかを確認してください。');
     return false;
   }
   items = next;
+  history = nextHistory;
   render();
   return true;
 }
@@ -47,6 +53,69 @@ function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
+}
+
+// 買った回数を1つ増やす（by = 1）、取り消す（by = -1）。0回になったら忘れる
+function countBought(list, item, by) {
+  if (item.cat !== 'daily') return list;
+  const old = list.find(h => h.name === item.name) || { name: item.name, count: 0, lastAt: 0 };
+  const rest = list.filter(h => h !== old);
+  const count = old.count + by;
+  return count > 0 ? [...rest, { name: item.name, count, lastAt: by > 0 ? Date.now() : old.lastAt }] : rest;
+}
+
+// よく買う順。同じ回数なら最近買った順
+const sortedHistory = () => [...history].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt);
+const isListed = name => items.some(i => i.cat === 'daily' && !i.doneAt && i.name === name);
+
+// 全角・半角、ひらがな・カタカナの違いを無視して探す
+const searchKey = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+function addItem(name, cat) {
+  // 買ったものに同じ名前が残っていれば、二重にせずそれを戻す
+  const old = items.find(i => i.cat === cat && i.doneAt && i.name === name);
+  return commit([{ id: uid(), name, cat, doneAt: null }, ...items.filter(i => i !== old)]);
+}
+
+function renderChips() {
+  const box = $('chips');
+  const q = searchKey($('name').value.trim());
+  const hits = tab === 'daily' ? sortedHistory().filter(h => !isListed(h.name) && searchKey(h.name).includes(q)) : [];
+  const left = box.scrollLeft;
+  box.replaceChildren(...hits.slice(0, 20).map(h => {
+    const b = el('button', { type: 'button', onclick: () => {
+      if (addItem(h.name, 'daily')) { $('name').value = ''; renderChips(); }
+    } }, '＋ ' + h.name);
+    b.setAttribute('aria-label', h.name + 'を追加');
+    return b;
+  }));
+  if (tab === 'daily' && history.length && !q) {
+    box.prepend(el('button', { type: 'button', className: 'all', onclick: openHistory }, '一覧'));
+  }
+  box.hidden = !box.childElementCount;
+  box.scrollLeft = left;
+}
+
+function openHistory() {
+  renderHistory();
+  $('hist').showModal();
+}
+
+function renderHistory() {
+  $('histlist').replaceChildren(...sortedHistory().map(h => {
+    const listed = isListed(h.name);
+    const add = el('button', { type: 'button', className: 'toggle', disabled: listed,
+      onclick: () => { if (addItem(h.name, 'daily')) renderHistory(); } },
+      el('span', { className: 'plus', ariaHidden: 'true' }, listed ? '✓' : '＋'),
+      el('span', { className: 'label' }, h.name));
+    add.setAttribute('aria-label', h.name + (listed ? 'は追加済み' : 'を追加'));
+    const forget = el('button', { type: 'button', className: 'more', onclick: () => {
+      if (!commit(items, history.filter(x => x.name !== h.name))) return;
+      if (history.length) renderHistory(); else $('hist').close();
+    } }, '✕');
+    forget.setAttribute('aria-label', h.name + 'を一覧から消す');
+    return el('div', { className: 'row' }, add, forget);
+  }));
 }
 
 // 選んだ分類が押された状態になる切り替えボタン
@@ -91,6 +160,8 @@ function render() {
   for (const i of items) if (!i.doneAt) counts[i.cat] = (counts[i.cat] || 0) + 1;
   $('tabs').replaceChildren(...catButtons(tab, selectTab, counts));
 
+  renderChips();
+
   const view = $('view');
   view.replaceChildren();
   if (todo.length) {
@@ -107,7 +178,9 @@ function render() {
 }
 
 function toggleItem(id) {
-  commit(items.map(i => (i.id === id ? { ...i, doneAt: i.doneAt ? null : Date.now() } : i)));
+  const item = items.find(i => i.id === id);
+  const next = { ...item, doneAt: item.doneAt ? null : Date.now() };
+  commit(items.map(i => (i === item ? next : i)), countBought(history, item, next.doneAt ? 1 : -1));
 }
 
 function clearDone() {
@@ -143,8 +216,9 @@ function openEdit(id) {
 $('add').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('name').value.trim();
-  if (name && commit([{ id: uid(), name, cat: tab, doneAt: null }, ...items])) {
+  if (name && addItem(name, tab)) {
     $('name').value = '';
+    renderChips();
     window.scrollTo(0, 0);
   }
   $('name').focus(); // 続けて書けるように、キーボードを閉じない
@@ -153,18 +227,26 @@ $('add').addEventListener('submit', e => {
 $('edit').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('editname').value.trim();
-  if (name && commit(items.map(i => (i.id === editingId ? { ...i, name, cat: editingCat } : i)))) $('dlg').close();
+  const item = items.find(i => i.id === editingId);
+  if (!name || !item) return;
+  const next = { ...item, name, cat: editingCat };
+  // 買ったあとに直したときは、記憶している名前も直す
+  const hist = item.doneAt ? countBought(countBought(history, item, -1), next, 1) : history;
+  if (commit(items.map(i => (i === item ? next : i)), hist)) $('dlg').close();
 });
 $('del').addEventListener('click', () => {
   $('dlg').close();
   removeItems(items.filter(i => i.id === editingId));
 });
+$('name').addEventListener('input', renderChips);
+$('histclose').addEventListener('click', () => $('hist').close());
+$('hist').addEventListener('click', e => { if (e.target === $('hist')) $('hist').close(); });
 $('cancel').addEventListener('click', () => $('dlg').close());
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 
 // 別のタブで変えた内容を上書きしないように取り込む
 window.addEventListener('storage', e => {
-  if (e.key === STORE_KEY || e.key === null) { items = load(); render(); }
+  if (e.key === STORE_KEY || e.key === null) { load(); render(); }
 });
 
 render();
