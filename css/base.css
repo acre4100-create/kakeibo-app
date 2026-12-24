@@ -44,7 +44,7 @@ input, select {
 }
 input:focus, select:focus { outline: 2px solid var(--accent-ink); outline-offset: -1px; }
 
-main.view { padding: 16px; }
+.view { padding: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .sectionhead {
   display: flex; align-items: center; justify-content: space-between;
@@ -155,3 +155,17 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   display: flex; flex-direction: column; align-items: center; gap: 3px;
 }
 #nav button[aria-current] { color: var(--accent-ink); font-weight: 600; }
+
+/* タブを切り替えている間だけ、となりの中身を入れておく箱 */
+.slidebox { position: fixed; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.slidebox > * { flex-shrink: 0; } /* 箱の高さに合わせて中身がつぶれないように */
+
+/* 左右のスワイプ。横はこちらで動かし、縦のスクロールはブラウザに任せる */
+#nav { touch-action: none; }
+#screens { overflow-x: clip; touch-action: pan-y pinch-zoom; }
+/* 中身が少なくても、画面のどこからでも払えるようにする */
+#screens > section { min-height: calc(100vh - 80px - env(safe-area-inset-bottom)); }
+#screens > .peek {
+  position: fixed; inset: 0; overflow: hidden; background: var(--bg);
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}

@@ -7,7 +7,7 @@
 .kk .tabs { display: flex; gap: 2px; padding: 3px; margin-top: 8px; border-radius: 11px; background: var(--line); }
 .kk .tabs button { flex: 1; border: none; border-radius: 8px; background: none; color: var(--sub); padding: 8px 3px; font-size: 14px; font-weight: 600; }
 .kk .tabs button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
-.kk #kk-view { padding: 12px 16px 24px; max-width: 760px; margin: 0 auto; }
+.kk .kkview { padding: 12px 16px 24px; max-width: 760px; margin: 0 auto; }
 dialog.kk { padding: 0; }
 .kk input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
 .kk .card {
@@ -33,15 +33,25 @@ dialog.kk { padding: 0; }
 .kk .grouphead .caret { display: inline-block; width: 1em; color: var(--sub); transition: transform .15s; }
 .kk .group.closed .caret { transform: rotate(-90deg); }
 .kk .group.closed .rows { display: none; }
-.kk .grouphead .gsum { font-variant-numeric: tabular-nums; }
+/* 太さが違うと数字の幅も変わり、下の金額と位がずれるので、太字にしない */
+.kk .grouphead .gsum { font-weight: 400; font-variant-numeric: tabular-nums; }
 .kk .grouphead .gcount { color: var(--sub); font-weight: 400; font-size: 12px; margin-left: 6px; }
 
 .kk .row {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 8px;
   padding: 10px 14px; border-top: 1px solid var(--line);
 }
 .kk .row .name { flex: 1; min-width: 0; }
-.kk .row .name .tag { font-size: 11px; color: var(--sub); display: block; }
+.kk .row .tag { font-size: 11px; color: var(--sub); display: block; }
+.kk .row:has(.edit) { padding-top: 0; padding-bottom: 0; }
+/* 名前と補足の全体が編集のボタンで、その1段目の右に金額の欄を重ねる */
+.kk .body { flex: 1; min-width: 0; position: relative; }
+.kk .edit { display: block; width: 100%; padding: 10px 0; background: none; border: none; text-align: left; }
+.kk .edit .name { display: block; padding-right: 88px; line-height: 22px; }
+.kk .body .amt { position: absolute; right: -7px; top: 6px; height: 30px; } /* -7px = 欄の内側の余白と枠。数字の右端を合計とそろえる */
+.kk .sectiontitle .hint { float: right; font-weight: 400; font-size: 12px; }
+/* 補足は金額の下まで使って、いつも1段にする */
+.kk .body .tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kk .row.done .name, .kk .row.done .amt { color: var(--sub); text-decoration: line-through; }
 .kk .check {
   width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%;
@@ -51,7 +61,7 @@ dialog.kk { padding: 0; }
 .kk .row.done .check { background: var(--good); border-color: var(--good); }
 .kk .dot { box-shadow: 0 0 0 1px var(--ring); /* 黒っぽい色の丸も見えるように */ width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; display: inline-block; }
 .kk .amt {
-  flex: none; width: 112px; text-align: right; border: 1px solid transparent; border-radius: 8px;
+  flex: none; width: 96px; text-align: right; border: 1px solid transparent; border-radius: 8px;
   background: transparent; padding: 4px 6px; font-variant-numeric: tabular-nums;
 }
 .kk .amt:focus { border-color: var(--accent-ink); outline: none; background: var(--bg); }
@@ -88,18 +98,18 @@ dialog.kk { padding: 0; }
 }
 .kk .inline { display: flex; gap: 8px; }
 .kk .inline > * { flex: 1; }
-.kk .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.kk .seg button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.kk .seg { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; background: none; }
+.kk .seg button { flex: none; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 .kk .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .kk .empty { text-align: center; padding: 40px 16px; color: var(--sub); }
 .kk .note { font-size: 12px; color: var(--sub); line-height: 1.6; }
 
-.kk #kk-view { display: flex; flex-direction: column; }
+.kk .kkview { display: flex; flex-direction: column; }
 .kk .side { order: -1; }
 @media (min-width: 900px) {
   .kk .side { order: 2; position: sticky; top: 80px; }
-  .kk #kk-view { max-width: 1100px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
-  .kk #kk-view.single { display: block; max-width: 760px; }
+  .kk .kkview { max-width: 1100px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+  .kk .kkview.single { display: block; max-width: 760px; }
 }
 
 .kk .withdraw { border-color: var(--accent-ink); }

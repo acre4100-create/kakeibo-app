@@ -1,7 +1,7 @@
 /* 買い物の画面だけのもの */
 .seg .n { margin-left: 6px; font-variant-numeric: tabular-nums; }
 #buy-editcat { margin-top: 12px; }
-#buy-view .row + .row, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
+#screen-kaimono .view .row + .row, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
 #screen-kaimono .toggle, #buy-histlist .toggle { padding-left: 14px; }
 
 /* 前に買ったもの。横に流して見る */
