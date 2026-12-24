@@ -143,6 +143,12 @@ dialog input, dialog select { background: var(--bg); }
 }
 .guide.down { top: calc(50% + 14px); bottom: 0; border-left: 2px solid var(--tree); }
 .note { display: block; margin-top: 2px; color: var(--cat, var(--sub)); font-size: 13px; }
+.due { color: var(--sub); }
+.due.late { color: var(--danger); font-weight: 600; }
+.duerow { display: flex; gap: 8px; }
+/* iPhone の日付欄は、そのままだと幅と高さがほかの欄とそろわない */
+input[type="date"] { -webkit-appearance: none; appearance: none; min-height: 46px; text-align: left; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 /* 先に終わらせることが残っている */
 .row.waiting .mark { border-style: dashed; }
 .row.waiting .label { color: var(--sub); }

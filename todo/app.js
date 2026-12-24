@@ -23,8 +23,8 @@ const MAX_INDENT = 140; // 深いツリーでも、字下げの合計をここ�
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-// { id, name, doneAt, after, cat } の配列。新しいものが先頭
-// after: 先に終わらせることの id、cat: 分類の id（どちらも無くてよい）
+// { id, name, doneAt, after, cat, due } の配列。新しいものが先頭
+// after: 先に終わらせることの id、cat: 分類の id、due: 期限の目安 'YYYY-MM-DD'（どれも無くてよい）
 let items = load();
 let tab = localStorage.getItem(TAB_KEY) || ''; // 開いている分類の id。'' は「全体」
 let nextOf = null; // 「次にやること」を書いているときの、もとの id
@@ -70,6 +70,18 @@ const blockerOf = item => {
   return before && !before.doneAt ? before : null;
 };
 
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// 期限の目安の見せ方。「今日まで」「明日まで」「12/25(金)まで」
+function dueText(due) {
+  const now = new Date();
+  if (due === dayKey(now)) return '今日まで';
+  if (due === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) return '明日まで';
+  const [y, m, d] = due.split('-').map(Number);
+  const week = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+  return `${y === now.getFullYear() ? '' : y + '/'}${m}/${d}(${week})まで`;
+}
+
 // list の中でつながりをたどり、{ item, children } の木の配列にする
 function forest(list) {
   const nodes = new Map(list.map(item => [item.id, { item, children: [] }]));
@@ -99,7 +111,15 @@ function row({ item, children }, lines, parentCat) {
   if (waiting && !lines.length) notes.push(`「${waiting.name}」のあと`);
   // 分類は、ツリーの上の段と同じなら繰り返さない
   if (!tab && catOf(item.cat) && item.cat !== parentCat) notes.push(catOf(item.cat).name);
-  if (notes.length) label.append(el('span', { className: 'note' }, notes.join(' ・ ')));
+  if (notes.length || item.due) {
+    const note = el('span', { className: 'note' }, notes.join(' ・ '));
+    if (item.due) {
+      if (notes.length) note.append(' ・ ');
+      const late = !done && item.due < dayKey(new Date());
+      note.append(el('span', { className: 'due' + (late ? ' late' : '') }, dueText(item.due)));
+    }
+    label.append(note);
+  }
 
   const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => toggleItem(item.id) },
     el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''), label);
@@ -225,6 +245,7 @@ function openEdit(id) {
   editingCat = catOf(item.cat) ? item.cat : null;
   $('editname').value = item.name;
   drawEditCat();
+  $('editdue').value = item.due || '';
   // 自分と、自分より後のものを選ぶと輪になるので外す
   const own = new Set([id]);
   for (let size = 0; size !== own.size;) {
@@ -265,7 +286,7 @@ function setNext(id) {
 function saveEdit() {
   const name = $('editname').value.trim();
   if (!name) return false;
-  const change = { name, after: $('editafter').value || null, cat: editingCat };
+  const change = { name, after: $('editafter').value || null, cat: editingCat, due: $('editdue').value || null };
   if (!commit(items.map(i => (i.id === editingId ? { ...i, ...change } : i)))) return false;
   $('dlg').close();
   return true;
@@ -280,6 +301,7 @@ $('addnext').addEventListener('click', () => {
   setNext(editingId);
   $('name').focus();
 });
+$('dueclear').addEventListener('click', () => { $('editdue').value = ''; });
 $('nextcancel').addEventListener('click', () => setNext(null));
 $('del').addEventListener('click', () => {
   $('dlg').close();
@@ -294,6 +316,9 @@ $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').cl
 window.addEventListener('storage', e => {
   if (e.key === STORE_KEY || e.key === null) { items = load(); render(); }
 });
+
+// 日付が変わってから開き直したときに、「今日まで」などを新しくする
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 render();
 
