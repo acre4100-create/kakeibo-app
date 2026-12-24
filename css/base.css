@@ -106,11 +106,11 @@ dialog input, dialog select, dialog textarea { background: var(--bg); }
 }
 #bar button { background: none; border: none; color: var(--accent-ink); font-weight: 600; padding: 10px 12px; flex: none; }
 
-/* 分類ごとの色。--cat をタブ、丸、分類名に使う */
-.cat-own { --cat: #7ea8ff; }
-.cat-client { --cat: #f0a15c; }
-.cat-solo { --cat: #6cc596; }
-.cat-personal { --cat: #bd96f0; }
+/* TODOの分類ごとの色。--cat をタブ、丸、分類名に使う。画面ごとの4色と紛れない色で、家計簿の置き場所と同じ系統（灰は「なし」と紛れるので使わない） */
+.cat-own { --cat: #58c4d0; }
+.cat-client { --cat: #b6d56f; }
+.cat-solo { --cat: #e8cf6a; }
+.cat-personal { --cat: #ef8fb5; }
 .seg { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--line); }
 .seg button {
   flex: 1; border: none; border-radius: 9px; background: none; color: var(--sub);
