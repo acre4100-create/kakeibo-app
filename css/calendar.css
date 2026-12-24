@@ -49,3 +49,4 @@
 .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .go { flex: none; padding-right: 14px; color: var(--sub); }
 #cal-kind { margin-bottom: 12px; }
+.day.out[aria-pressed="true"] > * { opacity: 1; }

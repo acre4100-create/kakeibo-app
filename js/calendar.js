@@ -49,6 +49,15 @@ function select(key) {
   selected = key;
   month = key.slice(0, 7);
 }
+// 表に出ている日なら（前後の月の日でも）月は動かさず、その日を選ぶだけにする
+function pick(key) {
+  const [y, m] = month.split('-').map(Number);
+  const start = new Date(y, m - 1, 1);
+  start.setDate(1 - start.getDay());
+  const end = new Date(y, m, 0);
+  end.setDate(end.getDate() + 6 - end.getDay());
+  if (key >= dayKey(start) && key <= dayKey(end)) selected = key; else select(key);
+}
 function moveMonth(by) {
   const [y, m] = month.split('-').map(Number);
   const first = dayKey(new Date(y, m - 1 + by, 1));
@@ -66,9 +75,9 @@ function collect() {
   };
   for (const e of events) at(e.date).events.push(e);
   for (const t of todo.withDue()) at(t.due).todos.push(t);
-  // 給料日の前の日までは前の月のページなので、見えている日の分は、前の月の1つ前から今の月までで足りる
+  // 給料日の前の日までは前の月のページに入るので、表に出ている前後の月の日も含めて、これだけ見れば足りる
   const [y, m] = month.split('-').map(Number);
-  const pages = [-3, -2, -1].map(by => dayKey(new Date(y, m + by, 1)).slice(0, 7));
+  const pages = [-3, -2, -1, 0].map(by => dayKey(new Date(y, m + by, 1)).slice(0, 7));
   for (const p of kakeibo.payments(pages)) at(p.date).paid.push(p);
   for (const b of kaimono.boughtItems()) at(dayKey(new Date(b.doneAt))).bought.push(b);
   for (const d of days.values()) {
@@ -112,7 +121,7 @@ function cell(date, m, dayOf) {
 
   const b = el('button', {
     type: 'button', className: 'day',
-    onclick: () => { select(key); render(); },
+    onclick: () => { selected = key; render(); },
   }, el('span', { className: 'num' }, String(date.getDate())), ...chips.slice(0, MAX_CHIPS), marks);
   if (date.getMonth() !== m - 1) b.classList.add('out');
   if (holiday || date.getDay() === 0) b.classList.add('sun');
@@ -231,7 +240,7 @@ $('edit').addEventListener('submit', e => {
   const date = $('date').value;
   if (!name || !isDayKey(date)) return;
   const before = [selected, month];
-  select(date); // 書いた日をそのまま見せる
+  pick(date); // 書いた日をそのまま見せる
   let ok;
   if (kind === 'todo') {
     ok = todo.add({ name, cat: todoCat, due: date });
