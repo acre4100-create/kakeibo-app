@@ -8,6 +8,14 @@
 
 const STORE_KEY = 'todo.v1';
 const TAB_KEY = 'todo.tab';
+// 分類。名前を変えるときは name だけ直す（id は保存データに入るので変えない）。
+// 色は style.css の .cat-<id> で決める
+const CATS = [
+  { id: 'own', name: '自社' }, // 自社ワーク
+  { id: 'client', name: 'PJ' }, // クライアントワーク
+  { id: 'solo', name: '個人' }, // 個人ワーク
+  { id: 'personal', name: '生活' }, // パーソナルなこと
+];
 const BAR_MS = 8000;
 const INDENT = 28; // ツリー1段の字下げ（px）
 const MAX_INDENT = 140; // 深いツリーでも、字下げの合計をここまでに収める
@@ -17,38 +25,32 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 
 // { id, name, doneAt, after, cat } の配列。新しいものが先頭
 // after: 先に終わらせることの id、cat: 分類の id（どちらも無くてよい）
-let items;
-// 分類 { id, name } の配列
-let cats;
-load();
-let tab = localStorage.getItem(TAB_KEY) || ''; // 開いている分類の id。'' は「すべて」
+let items = load();
+let tab = localStorage.getItem(TAB_KEY) || ''; // 開いている分類の id。'' は「全体」
 let nextOf = null; // 「次にやること」を書いているときの、もとの id
 let editingId = null;
 let editingCat = null;
-let editingCatId = null; // 名前を直している分類の id。null なら新しく作る
 let barTimer = 0;
 
 function load() {
-  let data = null;
   try {
-    data = JSON.parse(localStorage.getItem(STORE_KEY));
+    const data = JSON.parse(localStorage.getItem(STORE_KEY));
+    return data && Array.isArray(data.items) ? data.items : [];
   } catch (e) {
     console.error(e);
+    return [];
   }
-  items = data && Array.isArray(data.items) ? data.items : [];
-  cats = data && Array.isArray(data.cats) ? data.cats : []; // 分類がなかった頃のデータには無い
 }
 
-function commit(nextItems, nextCats = cats) {
+function commit(next) {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ schema: 2, items: nextItems, cats: nextCats }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ schema: 2, items: next }));
   } catch (e) {
     console.error(e);
     alert('保存できませんでした。端末の空き容量や、プライベートブラウズになっていないかを確認してください。');
     return false;
   }
-  items = nextItems;
-  cats = nextCats;
+  items = next;
   render();
   return true;
 }
@@ -60,7 +62,8 @@ function el(tag, props, ...children) {
 }
 
 const itemOf = id => items.find(i => i.id === id);
-const catOf = id => cats.find(c => c.id === id);
+const catOf = id => CATS.find(c => c.id === id);
+const catClass = id => (catOf(id) ? ' cat-' + id : '');
 // 先に終わらせることが残っていれば、それを返す
 const blockerOf = item => {
   const before = itemOf(item.after);
@@ -90,7 +93,7 @@ function rows(node, lines = [], parentCat = null) {
 function row({ item, children }, lines, parentCat) {
   const done = !!item.doneAt;
   const waiting = !done && blockerOf(item);
-  const label = el('span', { className: 'label' }, item.name);
+  const label = el('span', { className: 'label' }, el('span', { className: 'name' }, item.name));
   const notes = [];
   // 分類で絞っていて、つながりの相手が見えないときだけ言葉で書く
   if (waiting && !lines.length) notes.push(`「${waiting.name}」のあと`);
@@ -106,7 +109,7 @@ function row({ item, children }, lines, parentCat) {
   const more = el('button', { type: 'button', className: 'more', onclick: () => openEdit(item.id) }, '…');
   more.setAttribute('aria-label', item.name + 'を編集');
 
-  const node = el('div', { className: 'row' + (done ? ' done' : '') + (waiting ? ' waiting' : '') + (lines.length ? '' : ' root') });
+  const node = el('div', { className: 'row' + (done ? ' done' : '') + (waiting ? ' waiting' : '') + (lines.length ? '' : ' root') + catClass(item.cat) });
   node.style.setProperty('--depth', lines.length);
   const guide = (cls, level) => {
     const g = el('span', { className: 'guide ' + cls, ariaHidden: 'true' });
@@ -129,25 +132,17 @@ function card(trees) {
   return node;
 }
 
-function pill(text, pressed, onclick) {
-  const b = el('button', { type: 'button', onclick }, text);
-  if (pressed !== null) b.setAttribute('aria-pressed', String(pressed));
+function catButton(cat, text, selected, onclick) {
+  const b = el('button', { type: 'button', className: catClass(cat).trim(), onclick }, text);
+  b.setAttribute('aria-pressed', String(selected));
   return b;
-}
-
-function renderCats() {
-  const box = $('cats');
-  const left = box.scrollLeft;
-  box.replaceChildren();
-  if (cats.length) box.append(pill('すべて', !tab, () => selectTab('')), ...cats.map(c => pill(c.name, c.id === tab, () => selectTab(c.id))));
-  if (tab) box.append(pill('名前を直す', null, () => openCat(tab)));
-  box.append(pill('＋ 分類', null, () => openCat(null)));
-  box.scrollLeft = left;
 }
 
 function render() {
   if (!catOf(tab)) tab = '';
-  renderCats();
+  $('tabs').replaceChildren(catButton('', '全体', !tab, () => selectTab('')),
+    ...CATS.map(c => catButton(c.id, c.name, c.id === tab, () => selectTab(c.id))));
+  $('name').placeholder = tab ? `「${catOf(tab).name}」のやることを書く` : 'やることを書く';
 
   const before = itemOf(nextOf);
   if (!before) nextOf = null;
@@ -244,18 +239,8 @@ function openEdit(id) {
 }
 
 function drawEditCat() {
-  $('catbox').hidden = !cats.length;
-  $('editcat').replaceChildren(...[{ id: null, name: 'なし' }, ...cats].map(c =>
-    pill(c.name, c.id === editingCat, () => { editingCat = c.id; drawEditCat(); })));
-}
-
-function openCat(id) {
-  editingCatId = id;
-  $('cattitle').textContent = id ? '分類の名前を直す' : '分類を作る';
-  $('catname').value = id ? catOf(id).name : '';
-  $('catdel').hidden = !id;
-  $('catdlg').showModal();
-  $('catname').focus();
+  $('editcat').replaceChildren(...[...CATS, { id: null, name: 'なし' }].map(c =>
+    catButton(c.id, c.name, c.id === editingCat, () => { editingCat = c.id; drawEditCat(); })));
 }
 
 $('add').addEventListener('submit', e => {
@@ -302,42 +287,12 @@ $('del').addEventListener('click', () => {
   if (removed.length) removeItems(removed);
 });
 
-$('catform').addEventListener('submit', e => {
-  e.preventDefault();
-  const name = $('catname').value.trim();
-  if (!name) return;
-  const same = cats.find(c => c.name === name && c.id !== editingCatId);
-  if (same) { // 同じ名前の分類は作らず、あるほうを開く
-    $('catdlg').close();
-    selectTab(same.id);
-    return;
-  }
-  const id = editingCatId || uid();
-  const next = editingCatId ? cats.map(c => (c.id === id ? { ...c, name } : c)) : [...cats, { id, name }];
-  if (commit(items, next)) {
-    $('catdlg').close();
-    selectTab(id);
-  }
-});
-$('catdel').addEventListener('click', () => {
-  const id = editingCatId;
-  const cat = catOf(id);
-  const ids = new Set(items.filter(i => i.cat === id).map(i => i.id));
-  $('catdlg').close();
-  if (!cat || !commit(items.map(i => (ids.has(i.id) ? { ...i, cat: null } : i)), cats.filter(c => c.id !== id))) return;
-  selectTab('');
-  showBar(`分類「${cat.name}」を消しました`, '元に戻す', () =>
-    commit(items.map(i => (ids.has(i.id) && !i.cat ? { ...i, cat: id } : i)), [...cats, cat]));
-});
-
-for (const [dlg, cancel] of [['dlg', 'cancel'], ['catdlg', 'catcancel']]) {
-  $(cancel).addEventListener('click', () => $(dlg).close());
-  $(dlg).addEventListener('click', e => { if (e.target === $(dlg)) $(dlg).close(); });
-}
+$('cancel').addEventListener('click', () => $('dlg').close());
+$('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 
 // 別のタブで変えた内容を上書きしないように取り込む
 window.addEventListener('storage', e => {
-  if (e.key === STORE_KEY || e.key === null) { load(); render(); }
+  if (e.key === STORE_KEY || e.key === null) { items = load(); render(); }
 });
 
 render();

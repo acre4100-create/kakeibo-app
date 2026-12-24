@@ -19,7 +19,7 @@
 <body>
 <header id="top">
   <h1>TODO</h1>
-  <div id="cats" class="pills" role="group" aria-label="分類"></div>
+  <div id="tabs" class="seg" role="group" aria-label="分類"></div>
   <div id="next" hidden><span id="nexttext" class="label"></span><button type="button" id="nextcancel" aria-label="やめる">✕</button></div>
   <form id="add" autocomplete="off">
     <input id="name" type="text" placeholder="やることを書く" aria-label="やること" enterkeyhint="done" maxlength="100">
@@ -36,26 +36,13 @@
       <label class="field" for="editafter">先に終わらせること</label>
       <select id="editafter"></select>
     </div>
-    <div id="catbox">
-      <div class="field">分類</div>
-      <div id="editcat" class="pills" role="group" aria-label="分類"></div>
-    </div>
+    <div class="field">分類</div>
+    <div id="editcat" class="pills" role="group" aria-label="分類"></div>
     <button class="btn wide" type="button" id="addnext">＋ これの次にやることを書く</button>
     <div class="btnrow">
       <button class="btn primary" type="submit">保存</button>
       <button class="btn danger" type="button" id="del">削除</button>
       <button class="btn" type="button" id="cancel">キャンセル</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="catdlg" aria-labelledby="cattitle">
-  <form id="catform" autocomplete="off">
-    <h2 id="cattitle"></h2>
-    <input id="catname" type="text" placeholder="仕事、家のこと など" aria-label="分類の名前" enterkeyhint="done" maxlength="30">
-    <div class="btnrow">
-      <button class="btn primary" type="submit">保存</button>
-      <button class="btn danger" type="button" id="catdel">削除</button>
-      <button class="btn" type="button" id="catcancel">キャンセル</button>
     </div>
   </form>
 </dialog>
