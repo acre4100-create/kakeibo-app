@@ -1,11 +1,11 @@
 /* カレンダーの画面だけのもの */
 .sun { --day: var(--danger); }
-.sat { --day: var(--accent); }
+.sat { --day: var(--accent-ink); }
 #screen-calendar .top { padding-left: 6px; padding-right: 6px; padding-bottom: 4px; }
 #screen-calendar .view { padding: 0 6px 16px; }
 .calhead { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; }
 .calhead h1 { flex: 1; margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
-.calhead button { background: none; border: none; color: var(--accent); min-width: 44px; min-height: 44px; font-size: 28px; line-height: 1; }
+.calhead button { background: none; border: none; color: var(--accent-ink); min-width: 44px; min-height: 44px; font-size: 28px; line-height: 1; }
 .calhead #cal-today { font-size: 15px; font-weight: 600; }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: var(--sub); }
 .week span { color: var(--day, var(--sub)); }
@@ -20,7 +20,7 @@
   font-size: 14px; font-variant-numeric: tabular-nums; color: var(--day, var(--ink));
 }
 .day[aria-current] .num { background: var(--day, var(--ink)); color: var(--bg); font-weight: 700; }
-.day[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+.day[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent-ink); }
 .day.out > * { opacity: .4; }
 .chip {
   display: block; width: 100%; overflow: hidden; white-space: nowrap; border-radius: 3px;
@@ -43,8 +43,8 @@
 #cal-day .empty { padding: 20px 16px; }
 #cal-day .toggle { padding-left: 14px; }
 #cal-day .row.late .name { color: var(--danger); }
-.time, .lead { flex: none; width: 46px; font-weight: 600; font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
-.lead { display: flex; justify-content: center; width: 28px; color: var(--good); }
+.time, .lead { flex: none; width: 46px; font-weight: 600; font-size: 14px; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.lead { display: flex; justify-content: center; width: 28px; color: var(--good-ink); }
 .grow { flex: 1; }
 .value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .go { flex: none; padding-right: 14px; color: var(--sub); }
