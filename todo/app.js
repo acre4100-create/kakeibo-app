@@ -12,9 +12,9 @@ const TAB_KEY = 'todo.tab';
 // 色は style.css の .cat-<id> で決める
 const CATS = [
   { id: 'own', name: '自社' }, // 自社ワーク
-  { id: 'client', name: 'PJ' }, // クライアントワーク
   { id: 'solo', name: '個人' }, // 個人ワーク
   { id: 'personal', name: '生活' }, // パーソナルなこと
+  { id: 'client', name: 'PJ' }, // クライアントワーク
 ];
 const BAR_MS = 8000;
 const INDENT = 28; // ツリー1段の字下げ（px）
