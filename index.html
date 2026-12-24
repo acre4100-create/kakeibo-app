@@ -7,24 +7,162 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="家計簿">
-<meta name="theme-color" content="#f6f6f3">
+<meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; manifest-src 'self'">
 <title>家計簿</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/calendar.css">
+<link rel="stylesheet" href="css/kaimono.css">
+<link rel="stylesheet" href="css/kakeibo.css">
 </head>
 <body>
-<header id="top"></header>
-<main id="view"></main>
-<nav id="tabs">
-  <button data-tab="month" type="button"><span class="ti">▦</span>今月</button>
-  <button data-tab="split" type="button"><span class="ti">⇉</span>振り分け</button>
-  <button data-tab="pages" type="button"><span class="ti">☰</span>ページ</button>
-  <button data-tab="settings" type="button"><span class="ti">⚙</span>設定</button>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="m8 12.3 2.8 2.8L16 9.6"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5.5 8h13l1 12.5h-15zM8.8 10.5V7a3.2 3.2 0 0 1 6.4 0v3.5"/></symbol>
+  <symbol id="i-yen" viewBox="0 0 24 24"><path d="m6 4 6 8 6-8M12 12v8.5M7.5 12.5h9M7.5 16.5h9"/></symbol>
+</svg>
+
+<section id="screen-calendar" hidden>
+  <header class="top">
+    <div class="calhead">
+      <h1 id="cal-title"></h1>
+      <button type="button" id="cal-today">今日</button>
+      <button type="button" id="cal-prev" aria-label="前の月">‹</button>
+      <button type="button" id="cal-next" aria-label="次の月">›</button>
+    </div>
+    <div class="week" aria-hidden="true"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
+  </header>
+  <main class="view">
+    <div id="cal-grid"></div>
+    <div class="dayhead">
+      <h2><span id="cal-daytitle"></span> <span id="cal-holiday"></span></h2>
+      <button class="btn primary" type="button" id="cal-add">＋ 書く</button>
+    </div>
+    <div id="cal-day"></div>
+  </main>
+</section>
+
+<section id="screen-todo" hidden>
+  <header class="top">
+    <h1>TODO</h1>
+    <div id="todo-tabs" class="seg" role="group" aria-label="分類"></div>
+    <div id="todo-next" hidden><span id="todo-nexttext" class="label"></span><button type="button" id="todo-nextcancel" aria-label="やめる">✕</button></div>
+    <form id="todo-add" class="addform" autocomplete="off">
+      <input id="todo-name" type="text" placeholder="やることを書く" aria-label="やること" enterkeyhint="done" maxlength="100">
+      <button class="btn primary" type="submit">追加</button>
+    </form>
+  </header>
+  <main id="todo-view" class="view"></main>
+</section>
+
+<section id="screen-kaimono" hidden>
+  <header class="top">
+    <h1>買い物</h1>
+    <div id="buy-tabs" class="seg" role="group" aria-label="分類"></div>
+    <form id="buy-add" class="addform" autocomplete="off">
+      <input id="buy-name" type="text" placeholder="買うものを書く" aria-label="買うもの" enterkeyhint="done" maxlength="100">
+      <button class="btn primary" type="submit">追加</button>
+    </form>
+    <div id="buy-chips" role="group" aria-label="前に買ったもの" hidden></div>
+  </header>
+  <main id="buy-view" class="view"></main>
+</section>
+
+<section id="screen-kakeibo" class="kk" hidden>
+  <header class="top">
+    <div id="kk-top"></div>
+    <div id="kk-tabs" class="tabs" role="group" aria-label="家計簿の画面">
+      <button data-tab="month" type="button">今月</button>
+      <button data-tab="split" type="button">振り分け</button>
+      <button data-tab="pages" type="button">ページ</button>
+      <button data-tab="settings" type="button">設定</button>
+    </div>
+  </header>
+  <main id="kk-view"></main>
+</section>
+
+<nav id="nav" aria-label="画面の切り替え">
+  <button data-screen="calendar" type="button"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>カレンダー</button>
+  <button data-screen="todo" type="button"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>TODO</button>
+  <button data-screen="kaimono" type="button"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg>買い物</button>
+  <button data-screen="kakeibo" type="button"><svg class="icon" aria-hidden="true"><use href="#i-yen"/></svg>家計簿</button>
 </nav>
-<dialog id="dlg"></dialog>
-<script src="app.js"></script>
+<div id="bar" role="status" hidden></div>
+
+<dialog id="cal-dlg" aria-labelledby="cal-dlgtitle">
+  <form id="cal-edit" autocomplete="off">
+    <h2 id="cal-dlgtitle"></h2>
+    <div id="cal-kind" class="seg" role="group" aria-label="種類"></div>
+    <input id="cal-name" type="text" placeholder="内容" aria-label="内容" enterkeyhint="done" maxlength="100">
+    <label class="field" for="cal-date" id="cal-datelabel">日付</label>
+    <input id="cal-date" type="date" required>
+    <div id="cal-timebox">
+      <label class="field" for="cal-time">時間</label>
+      <div class="duerow">
+        <input id="cal-time" type="time">
+        <button class="btn" type="button" id="cal-timeclear">なし</button>
+      </div>
+    </div>
+    <div id="cal-catbox">
+      <div class="field">分類</div>
+      <div id="cal-cat" class="pills" role="group" aria-label="分類"></div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" type="submit">保存</button>
+      <button class="btn danger" type="button" id="cal-del">削除</button>
+      <button class="btn" type="button" id="cal-cancel">キャンセル</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="todo-dlg" aria-labelledby="todo-dlgtitle">
+  <form id="todo-edit" autocomplete="off">
+    <h2 id="todo-dlgtitle">やることを直す</h2>
+    <input id="todo-editname" type="text" aria-label="やること" enterkeyhint="done" maxlength="100">
+    <div id="todo-afterbox">
+      <label class="field" for="todo-editafter">先に終わらせること</label>
+      <select id="todo-editafter"></select>
+    </div>
+    <div class="field">分類</div>
+    <div id="todo-editcat" class="pills" role="group" aria-label="分類"></div>
+    <label class="field" for="todo-editdue">期限の目安</label>
+    <div class="duerow">
+      <input id="todo-editdue" type="date">
+      <button class="btn" type="button" id="todo-dueclear">なし</button>
+    </div>
+    <button class="btn wide" type="button" id="todo-addnext">＋ これの次にやることを書く</button>
+    <div class="btnrow">
+      <button class="btn primary" type="submit">保存</button>
+      <button class="btn danger" type="button" id="todo-del">削除</button>
+      <button class="btn" type="button" id="todo-cancel">キャンセル</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="buy-dlg" aria-labelledby="buy-dlgtitle">
+  <form id="buy-edit" autocomplete="off">
+    <h2 id="buy-dlgtitle">メモを直す</h2>
+    <input id="buy-editname" type="text" aria-label="買うもの" enterkeyhint="done" maxlength="100">
+    <div id="buy-editcat" class="seg" role="group" aria-label="分類"></div>
+    <div class="btnrow">
+      <button class="btn primary" type="submit">保存</button>
+      <button class="btn danger" type="button" id="buy-del">削除</button>
+      <button class="btn" type="button" id="buy-cancel">キャンセル</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="buy-hist" aria-labelledby="buy-histtitle">
+  <h2 id="buy-histtitle">前に買ったもの</h2>
+  <div id="buy-histlist"></div>
+  <button class="btn" type="button" id="buy-histclose">閉じる</button>
+</dialog>
+<dialog id="kk-dlg" class="kk"></dialog>
+
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

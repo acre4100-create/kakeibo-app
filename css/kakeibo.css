@@ -1,0 +1,107 @@
+/* 家計簿の画面だけのもの。ほかの画面と同じ名前のクラスがあるので、必ず .kk の中に限る */
+.kk { --radius: 14px; font-size: 16px; }
+.kk .top { padding-bottom: 8px; }
+.kk .top h1 { margin: 0; }
+.kk .period { color: var(--sub); font-size: 13px; margin-top: 2px; }
+.kk select.pagesel { width: auto; font-size: 20px; font-weight: 700; border: none; background: transparent; padding: 0; }
+.kk .tabs { display: flex; gap: 2px; padding: 3px; margin-top: 8px; border-radius: 11px; background: var(--line); }
+.kk .tabs button { flex: 1; border: none; border-radius: 8px; background: none; color: var(--sub); padding: 8px 3px; font-size: 14px; font-weight: 600; }
+.kk .tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
+.kk #kk-view { padding: 12px 16px 24px; max-width: 760px; margin: 0 auto; }
+dialog.kk { padding: 0; }
+.kk input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+.kk .card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+}
+.kk .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kk .summary .big { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; }
+.kk .summary .lbl { font-size: 12px; color: var(--sub); }
+.kk .neg { color: var(--danger); }
+.kk .muted { color: var(--sub); font-size: 13px; }
+.kk .sectiontitle { font-size: 13px; color: var(--sub); margin: 18px 4px 6px; font-weight: 600; }
+
+.kk .group { padding: 0; overflow: hidden; }
+.kk .grouphead {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; background: none; border: none; text-align: left;
+  padding: 12px 14px; font-weight: 600;
+}
+.kk .grouphead .caret { display: inline-block; width: 1em; color: var(--sub); transition: transform .15s; }
+.kk .group.closed .caret { transform: rotate(-90deg); }
+.kk .group.closed .rows { display: none; }
+.kk .grouphead .gsum { font-variant-numeric: tabular-nums; }
+.kk .grouphead .gcount { color: var(--sub); font-weight: 400; font-size: 12px; margin-left: 6px; }
+
+.kk .row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-top: 1px solid var(--line);
+}
+.kk .row .name { flex: 1; min-width: 0; }
+.kk .row .name .tag { font-size: 11px; color: var(--sub); display: block; }
+.kk .row.done .name, .kk .row.done .amt { color: var(--sub); text-decoration: line-through; }
+.kk .check {
+  width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%;
+  border: 2px solid var(--line); background: none; padding: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff;
+}
+.kk .row.done .check { background: var(--good); border-color: var(--good); }
+.kk .dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; display: inline-block; }
+.kk .amt {
+  flex: none; width: 112px; text-align: right; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; padding: 4px 6px; font-variant-numeric: tabular-nums;
+}
+.kk .amt:focus { border-color: var(--accent); outline: none; background: var(--bg); }
+.kk .iconbtn { background: none; border: none; color: var(--sub); font-size: 18px; padding: 4px 6px; }
+
+.kk .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--card);
+  border-radius: 10px; padding: 10px 14px; font-weight: 600;
+}
+.kk .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.kk .btn.danger { color: var(--danger); }
+.kk .btn.block { width: 100%; }
+.kk .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+.kk .splitrow { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.kk .splitrow:first-child { border-top: none; }
+.kk .splitrow .name { flex: 1; font-weight: 600; }
+.kk .splitrow .name small { display: block; font-weight: 400; color: var(--sub); font-size: 12px; }
+.kk .splitrow .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.kk .listrow { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.kk .listrow:first-child { border-top: none; }
+.kk .listrow .name { flex: 1; min-width: 0; }
+.kk .listrow .name small { display: block; color: var(--sub); font-size: 12px; }
+.kk .listrow.current .name { font-weight: 700; }
+
+.kk .dlgbody { padding: 18px; }
+.kk .dlgbody h2 { font-size: 18px; margin: 0 0 12px; }
+.kk .field { display: block; margin: 0 0 12px; color: inherit; font-size: inherit; font-weight: 400; }
+.kk .field > span { display: block; font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+.kk .field input, .kk .field select {
+  width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+}
+.kk .inline { display: flex; gap: 8px; }
+.kk .inline > * { flex: 1; }
+.kk .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.kk .seg button { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.kk .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.kk .empty { text-align: center; padding: 40px 16px; color: var(--sub); }
+.kk .note { font-size: 12px; color: var(--sub); line-height: 1.6; }
+
+.kk #kk-view { display: flex; flex-direction: column; }
+.kk .side { order: -1; }
+@media (min-width: 900px) {
+  .kk .side { order: 2; position: sticky; top: 80px; }
+  .kk #kk-view { max-width: 1100px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+  .kk #kk-view.single { display: block; max-width: 760px; }
+}
+
+.kk .withdraw { border-color: var(--accent); }
+.kk .withdraw .lbl { font-size: 12px; color: var(--sub); }
+.kk .withdraw .big { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; color: var(--accent); }

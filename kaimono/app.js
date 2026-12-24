@@ -170,6 +170,8 @@ function render() {
 
   renderChips();
 
+  $('export').hidden = !(items.length || history.length);
+
   const view = $('view');
   view.replaceChildren();
   if (todo.length) {
@@ -211,6 +213,21 @@ function showUndo(text, removed) {
   undoTimer = setTimeout(hide, UNDO_MS);
 }
 
+// 家計簿の中の買い物へ移すためのファイルを書き出す
+async function exportData() {
+  const name = 'kaimono-export.json';
+  const data = JSON.stringify({ app: 'kaimono', schema: 1, items, history, exportedAt: new Date().toISOString() }, null, 2);
+  const file = new File([data], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = el('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 function openEdit(id) {
   const item = items.find(i => i.id === id);
   if (!item) return;
@@ -249,6 +266,7 @@ $('del').addEventListener('click', () => {
 $('name').addEventListener('input', renderChips);
 $('histclose').addEventListener('click', () => $('hist').close());
 $('hist').addEventListener('click', e => { if (e.target === $('hist')) $('hist').close(); });
+$('export').addEventListener('click', exportData);
 $('cancel').addEventListener('click', () => $('dlg').close());
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 

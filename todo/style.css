@@ -152,3 +152,5 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 /* 先に終わらせることが残っている */
 .row.waiting .mark { border-style: dashed; }
 .row.waiting .label { color: var(--sub); }
+
+#export { display: block; margin: 8px auto 0; padding: 10px 14px; background: none; border: none; color: var(--accent); font-size: 14px; }
