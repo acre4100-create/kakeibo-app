@@ -102,10 +102,11 @@ function cell(date, m, dayOf) {
     ...(isPayday(key) ? [el('span', { className: 'chip payday' }, '給料日')] : []),
     ...d.events.map(e => el('span', { className: 'chip event' }, e.name)),
     ...d.todos.map(t => el('span', { className: 'chip task' + todo.catClass(t.cat) + (t.doneAt ? ' done' : '') + (isLate(t) ? ' late' : '') }, t.name)),
-    ...d.paid.filter(p => p.debit).map(p => el('span', { className: 'chip debit' + (p.done ? ' done' : '') }, p.name)),
   ];
   const marks = el('span', { className: 'marks' });
-  if (d.paid.some(p => !p.debit)) marks.append(icon('yen')); // 引き落としは名前で出している
+  // 引き落としと支払いはアイコンだけ。これから落ちるものは色の付いた丸、済んだものは灰色の線
+  const due = d.paid.some(p => !p.done);
+  if (d.paid.length) marks.append(icon('yen', due ? 'due' : ''));
   if (d.bought.length) marks.append(icon('bag'));
   if (chips.length > MAX_CHIPS) marks.append(el('span', { className: 'rest' }, `+${chips.length - MAX_CHIPS}`));
 
@@ -120,17 +121,17 @@ function cell(date, m, dayOf) {
   b.setAttribute('aria-pressed', String(key === selected));
   const says = [`${date.getMonth() + 1}月${date.getDate()}日`, holiday, isPayday(key) && '給料日',
     d.events.length && `予定${d.events.length}件`, d.todos.length && `TODO${d.todos.length}件`,
-    d.paid.length && `支払い${d.paid.length}件`, d.bought.length && `買い物${d.bought.length}件`];
+    d.paid.length && `支払い${d.paid.length}件${due ? '（これから）' : ''}`, d.bought.length && `買い物${d.bought.length}件`];
   b.setAttribute('aria-label', says.filter(Boolean).join('、'));
   return b;
 }
 
-function icon(name) {
+function icon(name, cls = '') {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   const use = document.createElementNS(ns, 'use');
   use.setAttribute('href', '#i-' + name);
-  svg.setAttribute('class', 'icon');
+  svg.setAttribute('class', ('icon ' + cls).trim());
   svg.setAttribute('aria-hidden', 'true');
   svg.append(use);
   return svg;

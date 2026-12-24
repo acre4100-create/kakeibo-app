@@ -30,10 +30,10 @@
 .chip.task { box-shadow: inset 0 0 0 1px var(--cat, var(--ring)); color: var(--cat, var(--ink)); }
 .chip.task.late { box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
 .chip.payday { background: var(--good); color: #fff; }
-.chip.debit { background: var(--line); color: var(--ink); }
 .chip.done { text-decoration: line-through; opacity: .6; }
-.marks { display: flex; align-items: center; justify-content: center; gap: 3px; height: 12px; color: var(--sub); }
+.marks { display: flex; align-items: center; justify-content: center; gap: 4px; height: 16px; color: var(--sub); }
 .marks .icon { width: 12px; height: 12px; stroke-width: 2.4; }
+.marks .icon.due { width: 15px; height: 15px; padding: 2px; border-radius: 50%; background: #e3b94f; color: #17181c; stroke-width: 3; }
 .marks .rest { font-size: 10px; font-weight: 600; }
 
 .dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 10px 10px; }
