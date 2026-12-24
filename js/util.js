@@ -2,6 +2,7 @@
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
 export const isDayKey = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 // 画面どうしが呼び合うための窓口。中身は main.js で入れる

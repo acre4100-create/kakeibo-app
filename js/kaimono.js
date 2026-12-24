@@ -1,16 +1,17 @@
 /*
  * 買い物メモ — 単体の買い物メモ（kaimono/）と同じ中身。保存キーは分けている。
- * 違いは、買ったものを片づけても、カレンダー用に記録（cleared）を残すこと。
+ * 違いは、買ったものを片づけてもカレンダー用に記録（cleared）を残すことと、「その他」にメモと候補を付けられること。
  */
-import { app, uid, el, readStore, writeStore, showBar, closeOnBackdrop } from './util.js';
+import { app, uid, el, readStore, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
 
 export const STORE_KEY = 'kakeibo.kaimono';
 const TAB_KEY = 'kakeibo.kaimono.tab';
 // remember: 買ったものを記憶して、次からすぐ追加できるようにする分類
+// detail: メモと候補を付けられる分類
 const CATS = [
   { id: 'food', name: '食品', remember: true },
   { id: 'daily', name: '日用品', remember: true },
-  { id: 'other', name: 'その他', remember: false },
+  { id: 'other', name: 'その他', remember: false, detail: true },
 ];
 const catOf = id => CATS.find(c => c.id === id);
 
@@ -18,6 +19,7 @@ const $ = id => document.getElementById('buy-' + id);
 
 // { id, name, cat, doneAt } の配列。新しいものが先頭
 // cleared: 買い物の画面からは消したが、カレンダーには残すもの
+// memo: 文字列。options: 買う候補 { name, price（円か null）, url } の配列。どちらも、無ければ項目ごと持たない
 let items;
 // 買ったことのあるもの { name, cat, count, lastAt } の配列
 let history;
@@ -26,13 +28,48 @@ let tab = (catOf(localStorage.getItem(TAB_KEY)) || CATS[0]).id;
 let editingId = null;
 let editingCat = tab;
 
+// 書かれた文字からURLを取り出す。無ければ ''、http(s) のURLとして読めなければ null
+function readUrl(text) {
+  const s = text.trim();
+  if (!s) return '';
+  // 共有でコピーすると、商品名とURLが一緒に入ることがある
+  const found = s.match(/https?:\/\/\S+/i);
+  if (!found && /^[a-z][a-z\d+.-]*:(?!\d)/i.test(s)) return null;
+  try {
+    const url = new URL(found ? found[0] : 'https://' + s);
+    return url.hostname.includes('.') ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+// 書かれた文字から金額を読む。空なら null、数字として読めなければ NaN
+function readPrice(text) {
+  const s = text.normalize('NFKC').replace(/[¥,円\s]/g, '');
+  if (!s) return null;
+  return /^\d{1,9}$/.test(s) ? Number(s) : NaN;
+}
+
+function cleanItem({ memo, options, ...item }) {
+  const opts = (Array.isArray(options) ? options : []).filter(o => o && typeof o === 'object').map(o => ({
+    name: typeof o.name === 'string' ? o.name : '',
+    price: Number.isFinite(o.price) ? o.price : null,
+    url: (typeof o.url === 'string' && readUrl(o.url)) || '',
+  })).filter(o => o.name || o.price !== null || o.url);
+  return {
+    ...item,
+    doneAt: Number.isFinite(item.doneAt) ? item.doneAt : null,
+    ...(typeof memo === 'string' && memo && { memo }),
+    ...(opts.length && { options: opts }),
+  };
+}
+
 export function clean(data) {
   const list = Array.isArray(data && data.items) ? data.items : [];
   const hist = Array.isArray(data && data.history) ? data.history : [];
   return {
     schema: 1,
     items: list.filter(i => i && typeof i.id === 'string' && typeof i.name === 'string' && catOf(i.cat))
-      .map(i => ({ ...i, doneAt: Number.isFinite(i.doneAt) ? i.doneAt : null })),
+      .map(cleanItem),
     history: hist.filter(h => h && typeof h.name === 'string' && catOf(h.cat) && h.count > 0),
   };
 }
@@ -41,6 +78,8 @@ export const snapshot = () => ({ schema: 1, items, history });
 export function merge(data) {
   const added = clean(data);
   const ids = new Set(added.items.map(i => i.id));
+  // 単体の買い物メモのファイルにはメモと候補が無いので、こちらで付けたものを残す
+  const mine = new Map(items.map(i => [i.id, i]));
   // 買った回数は足さずに多いほうにする（同じファイルを2回読み込んでも増えないように）
   const hist = [...history];
   for (const h of added.history) {
@@ -48,7 +87,7 @@ export function merge(data) {
     if (at < 0) hist.push(h);
     else hist[at] = { ...h, count: Math.max(h.count, hist[at].count), lastAt: Math.max(h.lastAt, hist[at].lastAt) };
   }
-  if (!commit([...items.filter(i => !ids.has(i.id)), ...added.items], hist)) return null;
+  if (!commit([...items.filter(i => !ids.has(i.id)), ...added.items.map(i => ({ ...mine.get(i.id), ...i }))], hist)) return null;
   return added.items.length + added.history.length;
 }
 
@@ -146,18 +185,82 @@ function selectTab(id) {
 
 function drawEditCat() {
   $('editcat').replaceChildren(...catButtons(editingCat, id => { editingCat = id; drawEditCat(); }));
+  // 別の分類に移しても、書いてあるメモと候補は見えるようにしておく
+  const item = items.find(i => i.id === editingId);
+  $('detail').hidden = !(catOf(editingCat).detail || item.memo || item.options);
+}
+
+// 候補の入力欄を1つ足す
+function addOption({ name = '', price = null, url = '' } = {}) {
+  const input = (label, props) => {
+    const node = el('input', { type: 'text', placeholder: label, autocomplete: 'off', ...props });
+    node.setAttribute('aria-label', '候補の' + label);
+    return node;
+  };
+  const fields = {
+    name: input('名前', { value: name, maxLength: 100 }),
+    price: input('金額', { value: price === null ? '' : price, inputMode: 'numeric' }),
+    url: input('URL', { value: url, inputMode: 'url', autocapitalize: 'off', spellcheck: false }),
+  };
+  const del = el('button', { type: 'button', className: 'more', onclick: () => {
+    box.remove();
+    if (!$('options').childElementCount) addOption();
+  } }, '✕');
+  del.setAttribute('aria-label', 'この候補を消す');
+  const box = el('div', { className: 'optedit' },
+    el('div', {}, fields.name, fields.price), el('div', {}, fields.url, del));
+  box.fields = fields;
+  $('options').append(box);
+  return fields;
+}
+
+// 入力された候補。読めないところがあれば、そこを知らせて null を返す
+function readOptions() {
+  const list = [];
+  for (const { fields } of $('options').children) {
+    const o = { name: fields.name.value.trim(), price: readPrice(fields.price.value), url: readUrl(fields.url.value) };
+    const bad = Number.isNaN(o.price) ? 'price' : o.url === null ? 'url' : null;
+    if (bad) {
+      alert(bad === 'price' ? '金額は数字だけで入れてください。' : 'URLが正しくないようです。コピーしたものをそのまま貼ってください。');
+      fields[bad].focus();
+      return null;
+    }
+    if (o.name || o.price !== null || o.url) list.push(o);
+  }
+  return list;
+}
+
+// 候補の1行。URLがあれば、行のどこを押しても開く
+function optionRow(o) {
+  const site = o.url && new URL(o.url).hostname.replace(/^www\./, '');
+  const parts = [
+    el('span', { className: 'label' }, o.name || site || '金額'),
+    el('span', { className: 'price' }, o.price === null ? '' : yen(o.price)),
+  ];
+  if (!o.url) return el('div', { className: 'cand' }, ...parts);
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  mark.setAttribute('class', 'icon');
+  mark.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-open');
+  mark.append(use);
+  return el('a', { className: 'cand', href: o.url, target: '_blank', rel: 'noopener noreferrer' }, ...parts, mark);
 }
 
 function row(item) {
   const done = !!item.doneAt;
+  const label = el('span', { className: 'label' }, item.name);
   const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => toggleItem(item.id) },
-    el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''),
-    el('span', { className: 'label' }, item.name));
+    el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''), label);
   toggle.setAttribute('role', 'checkbox');
   toggle.setAttribute('aria-checked', String(done));
   const more = el('button', { type: 'button', className: 'more', onclick: () => openEdit(item.id) }, '…');
   more.setAttribute('aria-label', item.name + 'を編集');
-  return el('div', { className: 'row' + (done ? ' done' : '') }, toggle, more);
+  const line = el('div', { className: 'row' + (done ? ' done' : '') }, toggle, more);
+  if (done) return line;
+  if (item.memo) label.append(el('span', { className: 'note' }, item.memo));
+  if (!item.options) return line;
+  return el('div', {}, line, el('div', { className: 'cands' }, ...item.options.map(optionRow)));
 }
 
 export function render() {
@@ -229,6 +332,9 @@ function openEdit(id) {
   editingId = id;
   $('editname').value = item.name;
   editingCat = item.cat;
+  $('memo').value = item.memo || '';
+  $('options').replaceChildren();
+  for (const o of item.options || [{}]) addOption(o);
   drawEditCat();
   $('dlg').showModal();
 }
@@ -249,7 +355,9 @@ $('edit').addEventListener('submit', e => {
   const name = $('editname').value.trim();
   const item = items.find(i => i.id === editingId);
   if (!name || !item) return;
-  const next = { ...item, name, cat: editingCat };
+  const options = readOptions();
+  if (!options) return;
+  const next = cleanItem({ ...item, name, cat: editingCat, memo: $('memo').value.trim(), options });
   // 買ったあとに直したときは、記憶している名前も直す
   const hist = item.doneAt ? countBought(countBought(history, item, -1), next, 1) : history;
   if (commit(items.map(i => (i === item ? next : i)), hist)) $('dlg').close();
@@ -259,6 +367,7 @@ $('del').addEventListener('click', () => {
   const item = items.find(i => i.id === editingId);
   if (item) removeItem(item);
 });
+$('addoption').addEventListener('click', () => addOption().name.focus());
 $('name').addEventListener('input', renderChips);
 $('histclose').addEventListener('click', () => $('hist').close());
 closeOnBackdrop($('hist'));

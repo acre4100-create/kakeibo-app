@@ -1,7 +1,7 @@
 /*
  * 家計簿。保存キーとデータの形は、最初の版から変えていない（入力済みの金額をそのまま使うため）。
  */
-import { app, uid, dayKey, writeStore, showBar, closeOnBackdrop } from './util.js';
+import { app, uid, dayKey, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
 import { isBankDay } from './holidays.js';
 
 export const STORE_KEY = 'kakeibo.v1';
@@ -19,7 +19,6 @@ const CYCLE_TYPES = [
 
 /* ---------- helpers ---------- */
 
-const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
 const toInt = s => {
   const v = parseInt(String(s).replace(/[^\d-]/g, ''), 10);
   return Number.isFinite(v) ? v : 0;
