@@ -1,4 +1,4 @@
-/* 色は4つの画面で共通。iPhone の設定にかかわらず、いつも暗い色で出す */
+/* iPhone の設定にかかわらず、いつも暗い色で出す */
 :root {
   --bg: #17181c;
   --card: #212328;
@@ -8,14 +8,26 @@
   --raised: #50535f; /* 切り替えボタンの選択中 */
   --ring: #72747f;
   --tree: #4f515b;
-  --accent: #3d6fd0; /* 塗り */
-  --accent-ink: #8fb2ff; /* 文字と線 */
+  /* 画面ごとの色。アイコンの a・c・r・e の4色とそろえる。-ink は文字と線（アイコンと同じ色）、もう一方は白い文字をのせる塗り */
+  --todo: #7d55c4;
+  --todo-ink: #bd96f0;
+  --calendar: #3d6fd0;
+  --calendar-ink: #8fb2ff;
+  --kakeibo: #2f7d52;
+  --kakeibo-ink: #6cc596;
+  --kaimono: #a8591a;
+  --kaimono-ink: #f0a15c;
+  --accent: var(--calendar);
+  --accent-ink: var(--calendar-ink);
   --good: #2f7d52;
   --good-ink: #6cc596;
   --danger: #ff7b70;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+#screen-todo, #todo-dlg, [data-screen="todo"], body:has(#screen-todo:not([hidden])) #bar { --accent: var(--todo); --accent-ink: var(--todo-ink); }
+#screen-kakeibo, #kk-dlg, [data-screen="kakeibo"], body:has(#screen-kakeibo:not([hidden])) #bar { --accent: var(--kakeibo); --accent-ink: var(--kakeibo-ink); }
+#screen-kaimono, #buy-dlg, #buy-hist, [data-screen="kaimono"], body:has(#screen-kaimono:not([hidden])) #bar { --accent: var(--kaimono); --accent-ink: var(--kaimono-ink); }
 [hidden] { display: none !important; }
 body {
   margin: 0;
