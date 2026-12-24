@@ -172,8 +172,7 @@ export function render() {
 
 // スワイプで切り替えるため（swipe.js）
 export const tabs = {
-  ids: () => CATS.map(c => c.id),
-  current: () => tab,
+  neighbor: step => CATS[CATS.findIndex(c => c.id === tab) + step]?.id,
   preview(id, box) {
     const keep = tab;
     tab = id;

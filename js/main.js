@@ -110,7 +110,7 @@ onSwipe(document.getElementById('nav'), {
   },
 });
 
-for (const [name, viewId] of [['todo', 'todo-view'], ['kaimono', 'buy-view'], ['kakeibo', 'kk-view']]) {
+for (const [name, viewId] of [['calendar', 'cal-view'], ['todo', 'todo-view'], ['kaimono', 'buy-view'], ['kakeibo', 'kk-view']]) {
   swipeTabs(sectionOf(name), document.getElementById(viewId), screens[name].tabs);
 }
 

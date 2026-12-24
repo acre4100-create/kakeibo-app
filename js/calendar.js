@@ -3,7 +3,6 @@
  * ここで保存するのは予定だけで、ほかは各画面のデータをそのつど読む。
  */
 import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop } from './util.js';
-import { onSwipe, slide } from './swipe.js';
 import { holidayName } from './holidays.js';
 import * as todo from './todo.js';
 import * as kaimono from './kaimono.js';
@@ -58,16 +57,29 @@ function pick(key) {
   end.setDate(end.getDate() + 6 - end.getDay());
   if (key >= dayKey(start) && key <= dayKey(end)) selected = key; else select(key);
 }
-function moveMonth(by) {
+function monthBy(step) {
   const [y, m] = month.split('-').map(Number);
-  const first = dayKey(new Date(y, m - 1 + by, 1));
+  return dayKey(new Date(y, m - 1 + step, 1)).slice(0, 7);
+}
+// 月を開いたときに選んでおく日。今月なら今日、ほかの月は1日
+function firstPick(ym) {
   const today = dayKey(new Date());
-  select(today.startsWith(first.slice(0, 7)) ? today : first);
+  return today.startsWith(ym) ? today : ym + '-01';
+}
+function openMonth(ym) {
+  select(firstPick(ym));
   render();
 }
 
+// スワイプで月を変えるため（swipe.js）
+export const tabs = {
+  neighbor: monthBy,
+  preview(ym, box) { draw(box, ym, firstPick(ym)); },
+  select(ym) { openMonth(ym); window.scrollTo(0, 0); },
+};
+
 // 日付ごとに、その日に出すものを集める
-function collect() {
+function collect(ym) {
   const days = new Map();
   const at = key => {
     if (!days.has(key)) days.set(key, { events: [], todos: [], paid: [], bought: [] });
@@ -76,7 +88,7 @@ function collect() {
   for (const e of events) at(e.date).events.push(e);
   for (const t of todo.withDue()) at(t.due).todos.push(t);
   // 給料日の前の日までは前の月のページに入るので、表に出ている前後の月の日も含めて、これだけ見れば足りる
-  const [y, m] = month.split('-').map(Number);
+  const [y, m] = ym.split('-').map(Number);
   const pages = [-3, -2, -1, 0].map(by => dayKey(new Date(y, m + by, 1)).slice(0, 7));
   for (const p of kakeibo.payments(pages)) at(p.date).paid.push(p);
   for (const b of kaimono.boughtItems()) at(dayKey(new Date(b.doneAt))).bought.push(b);
@@ -93,17 +105,22 @@ const isLate = t => !t.doneAt && t.due < dayKey(new Date());
 export function render() {
   const [y, m] = month.split('-').map(Number);
   $('title').textContent = `${y}年${m}月`;
-  const dayOf = collect();
+  draw($('view'), month, selected);
+}
+
+// 月の表と、選んだ日 picked の中身を view に描く
+function draw(view, ym, picked) {
+  const [y, m] = ym.split('-').map(Number);
+  const dayOf = collect(ym);
 
   const first = new Date(y, m - 1, 1).getDay();
   const count = new Date(y, m, 0).getDate();
   const cells = Array.from({ length: Math.ceil((first + count) / 7) * 7 }, (_, i) =>
-    cell(new Date(y, m - 1, 1 - first + i), m, dayOf));
-  $('grid').replaceChildren(...cells);
-  renderDay(dayOf(selected));
+    cell(new Date(y, m - 1, 1 - first + i), m, dayOf, picked));
+  view.replaceChildren(el('div', { className: 'grid' }, ...cells), ...dayParts(picked, dayOf(picked)));
 }
 
-function cell(date, m, dayOf) {
+function cell(date, m, dayOf, picked) {
   const key = dayKey(date);
   const d = dayOf(key);
   const holiday = holidayName(key);
@@ -113,7 +130,7 @@ function cell(date, m, dayOf) {
     ...d.todos.map(t => el('span', { className: 'chip task' + todo.catClass(t.cat) + (t.doneAt ? ' done' : '') + (isLate(t) ? ' late' : '') }, t.name)),
   ];
   const marks = el('span', { className: 'marks' });
-  // 引き落としと支払いはアイコンだけ。これから落ちるものは色の付いた丸、済んだものは灰色の線
+  // 引き落としと支払いはアイコンだけ。これから落ちるものは白、済んだものは暗い灰色
   const due = d.paid.some(p => !p.done);
   if (d.paid.length) marks.append(icon('yen', due ? 'due' : ''));
   if (d.bought.length) marks.append(icon('bag'));
@@ -127,7 +144,7 @@ function cell(date, m, dayOf) {
   if (holiday || date.getDay() === 0) b.classList.add('sun');
   else if (date.getDay() === 6) b.classList.add('sat');
   if (key === dayKey(new Date())) b.setAttribute('aria-current', 'date');
-  b.setAttribute('aria-pressed', String(key === selected));
+  b.setAttribute('aria-pressed', String(key === picked));
   const says = [`${date.getMonth() + 1}月${date.getDate()}日`, holiday, isPayday(key) && '給料日',
     d.events.length && `予定${d.events.length}件`, d.todos.length && `TODO${d.todos.length}件`,
     d.paid.length && `支払い${d.paid.length}件${due ? '（これから）' : ''}`, d.bought.length && `買い物${d.bought.length}件`];
@@ -148,16 +165,18 @@ function icon(name, cls = '') {
 
 /* ---------- 選んだ日の中身 ---------- */
 
-function renderDay(d) {
-  const date = dateOf(selected);
-  $('daytitle').textContent = `${date.getMonth() + 1}月${date.getDate()}日(${WEEK[date.getDay()]})`;
-  $('holiday').textContent = holidayName(selected);
+function dayParts(key, d) {
+  const date = dateOf(key);
+  const head = el('div', { className: 'dayhead' },
+    el('h2', {}, `${date.getMonth() + 1}月${date.getDate()}日(${WEEK[date.getDay()]}) `,
+      el('span', { className: 'holiday' }, holidayName(key))),
+    el('button', { type: 'button', className: 'btn primary', onclick: () => openEdit(null) }, '＋ 書く'));
 
   const rows = [
     ...d.events.map(eventRow),
     ...d.todos.map(todoRow),
   ];
-  if (isPayday(selected)) rows.push(paydayRow());
+  if (isPayday(key)) rows.push(paydayRow(key.slice(0, 7)));
   for (const [title, kind] of [['引き落とし', 'debit'], ['決済', 'once'], ['支払い済みにしたもの', 'paid']]) {
     const list = d.paid.filter(p => p.kind === kind);
     if (!list.length) continue;
@@ -168,9 +187,9 @@ function renderDay(d) {
   if (d.bought.length) {
     rows.push(linkRow('bag', `買ったもの ${d.bought.length}件`, d.bought.map(b => b.name).join('、'), '', () => app.go('kaimono')));
   }
-  $('day').replaceChildren(rows.length
+  return [head, el('div', { className: 'daybody' }, rows.length
     ? el('div', { className: 'card' }, ...rows)
-    : el('div', { className: 'empty' }, 'この日はまだ何もありません'));
+    : el('div', { className: 'empty' }, 'この日はまだ何もありません'))];
 }
 
 function eventRow(e) {
@@ -186,8 +205,7 @@ function todoRow(t) {
   return row;
 }
 
-function paydayRow() {
-  const page = selected.slice(0, 7);
+function paydayRow(page) {
   const amount = kakeibo.withdrawalOf(page);
   return linkRow('yen', '給料日', amount === null ? 'この月のページはまだありません' : '引き出し額', amount === null ? '' : yen(amount),
     () => { kakeibo.openPage(page); app.go('kakeibo'); });
@@ -263,29 +281,6 @@ $('timeclear').addEventListener('click', () => { $('time').value = ''; });
 $('cancel').addEventListener('click', () => $('dlg').close());
 closeOnBackdrop($('dlg'));
 
-$('add').addEventListener('click', () => openEdit(null));
-$('prev').addEventListener('click', () => moveMonth(-1));
-$('next').addEventListener('click', () => moveMonth(1));
+$('prev').addEventListener('click', () => openMonth(monthBy(-1)));
+$('next').addEventListener('click', () => openMonth(monthBy(1)));
 $('today').addEventListener('click', () => { showToday(); render(); });
-
-// 日付の表は、左右に払うと月が変わる
-const grid = $('grid');
-let pulled = 0;
-let sliding = null;
-onSwipe(grid, {
-  begin() { if (sliding) sliding.cancel(); },
-  move(dx) { pulled = dx; grid.style.transform = `translateX(${dx}px)`; },
-  end(step) {
-    const from = pulled;
-    grid.style.transform = '';
-    if (!step) { sliding = settleGrid(slide(grid, [from, 0])); return; }
-    const width = grid.clientWidth;
-    moveMonth(step);
-    // 指を離した位置から続けて、次の月が入ってくるように見せる
-    sliding = settleGrid(slide(grid, [from + step * width, 0]));
-  },
-});
-function settleGrid(move) {
-  move.onfinish = () => move.cancel(); // 終わったら動きの指定を残さない
-  return move;
-}
