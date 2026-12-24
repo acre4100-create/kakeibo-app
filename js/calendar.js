@@ -227,7 +227,7 @@ function dayParts(key, d) {
     const list = d.paid.filter(p => p.kind === kind);
     if (!list.length) continue;
     const names = list.map(p => p.name + (p.kind !== 'paid' && p.done ? '（済）' : '')).join('、');
-    rows.push(linkRow('yen', `${title} ${list.length}件`, names, yen(list.reduce((a, p) => a + p.amount, 0)),
+    rows.push(linkRow('yen', `${title} ${list.length}件`, names, '', // 金額は家計簿で見る。ここに出すのは給料日の引き出し額だけ
       () => { kakeibo.openPage(list[0].page); app.go('kakeibo'); }));
   }
   if (d.bought.length) {
