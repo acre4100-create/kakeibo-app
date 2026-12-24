@@ -351,9 +351,10 @@ function itemRow(page, item, isIncome) {
     onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
   });
   const tags = [];
+  if (debitDay(item)) tags.push(`${dayLabel(debitDay(item))}引落`);
   if (p) tags.push(p.name);
-  if (debitDay(item)) tags.push(`${dayLabel(debitDay(item))}引き落とし`);
-  if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel);
+  // 1段に収めるため、「2年に1回・3月（次は…）」は「2年に1回」だけにする
+  if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel.split('・')[0]);
   if (!item.templateId) tags.push('今月だけ');
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
     isIncome ? null : h('button', {
@@ -361,8 +362,9 @@ function itemRow(page, item, isIncome) {
       onclick: () => { item.done = !item.done; item.doneAt = item.done ? new Date().toISOString() : null; save(); render(); },
     }, item.done ? '✓' : ''),
     p ? h('span', { class: 'dot', style: `background:${p.color}` }) : null,
-    h('div', { class: 'name' }, item.name, tags.length ? h('span', { class: 'tag' }, tags.join('・')) : null),
-    amt,
+    h('div', { class: 'body' },
+      h('div', { class: 'line' }, h('div', { class: 'name' }, item.name), amt),
+      tags.length ? h('div', { class: 'tag' }, tags.join('・')) : null),
     h('button', { class: 'iconbtn', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => openItemDialog(page, item) }, '…'),
   );
 }
@@ -478,7 +480,7 @@ function renderSettings() {
     tcard.append(h('div', { class: 'listrow' },
       p ? h('span', { class: 'dot', style: `background:${p.color}` }) : h('span', { class: 'dot' }),
       h('div', { class: 'name' }, t.name,
-        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), t.day ? `${dayLabel(t.day)}引き落とし` : null, yen(t.amount)].filter(Boolean).join('・'))),
+        h('small', null, [t.kind === 'income' ? '収入' : (group(t.groupId)?.name || 'グループなし'), cycleLabel(t.cycle), t.day ? `${dayLabel(t.day)}引落` : null, yen(t.amount)].filter(Boolean).join('・'))),
       h('button', { class: 'btn', type: 'button', onclick: () => openTemplateDialog(t) }, '編集')));
   }
   $view.append(tcard, h('div', { class: 'btnrow' },
