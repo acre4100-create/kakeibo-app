@@ -170,6 +170,23 @@ export function render() {
   $('next').hidden = !before;
   if (before) $('nexttext').textContent = `「${before.name}」の次にやること`;
 
+  drawList($('view'));
+}
+
+// スワイプで切り替えるため（swipe.js）
+export const tabs = {
+  ids: () => ['', ...CATS.map(c => c.id)],
+  current: () => tab,
+  preview(id, box) {
+    const keep = tab;
+    tab = id;
+    drawList(box);
+    tab = keep;
+  },
+  select: selectTab,
+};
+
+function drawList(view) {
   // 木の中が全部終わるまでは、終わったものもツリーに残して見せる
   const trees = forest(tab ? items.filter(i => i.cat === tab) : items);
   const isDone = t => flat(t).every(i => i.doneAt);
@@ -178,7 +195,6 @@ export function render() {
   const done = trees.filter(isDone).sort((a, b) => lastDone(b) - lastDone(a));
   const doneItems = done.flatMap(flat);
 
-  const view = $('view');
   view.replaceChildren();
   if (todo.length) {
     view.append(card(todo));

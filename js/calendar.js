@@ -3,6 +3,7 @@
  * ここで保存するのは予定だけで、ほかは各画面のデータをそのつど読む。
  */
 import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop } from './util.js';
+import { onSwipe, slide } from './swipe.js';
 import { holidayName } from './holidays.js';
 import * as todo from './todo.js';
 import * as kaimono from './kaimono.js';
@@ -11,7 +12,6 @@ import * as kakeibo from './kakeibo.js';
 export const STORE_KEY = 'kakeibo.calendar';
 const WEEK = '日月火水木金土';
 const MAX_CHIPS = 2;
-const SWIPE_PX = 60;
 
 const $ = id => document.getElementById('cal-' + id);
 const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
@@ -257,15 +257,24 @@ $('prev').addEventListener('click', () => moveMonth(-1));
 $('next').addEventListener('click', () => moveMonth(1));
 $('today').addEventListener('click', () => { showToday(); render(); });
 
-// 左右に払っても月を変えられる
-let touch = null;
-$('grid').addEventListener('touchstart', e => {
-  touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-}, { passive: true });
-$('grid').addEventListener('touchend', e => {
-  if (!touch) return;
-  const dx = e.changedTouches[0].clientX - touch.x;
-  const dy = e.changedTouches[0].clientY - touch.y;
-  touch = null;
-  if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 2) moveMonth(dx < 0 ? 1 : -1);
+// 日付の表は、左右に払うと月が変わる
+const grid = $('grid');
+let pulled = 0;
+let sliding = null;
+onSwipe(grid, {
+  begin() { if (sliding) sliding.cancel(); },
+  move(dx) { pulled = dx; grid.style.transform = `translateX(${dx}px)`; },
+  end(step) {
+    const from = pulled;
+    grid.style.transform = '';
+    if (!step) { sliding = settleGrid(slide(grid, [from, 0])); return; }
+    const width = grid.clientWidth;
+    moveMonth(step);
+    // 指を離した位置から続けて、次の月が入ってくるように見せる
+    sliding = settleGrid(slide(grid, [from + step * width, 0]));
+  },
 });
+function settleGrid(move) {
+  move.onfinish = () => move.cancel(); // 終わったら動きの指定を残さない
+  return move;
+}

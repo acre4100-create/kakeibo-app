@@ -161,17 +161,32 @@ function row(item) {
 }
 
 export function render() {
-  const shown = items.filter(i => i.cat === tab && !i.cleared);
-  const todo = shown.filter(i => !i.doneAt);
-  const done = shown.filter(i => i.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   // 分類ごとの、まだ買っていない数
   const counts = {};
   for (const i of items) if (!i.doneAt) counts[i.cat] = (counts[i.cat] || 0) + 1;
   $('tabs').replaceChildren(...catButtons(tab, selectTab, counts));
 
   renderChips();
+  drawList($('view'));
+}
 
-  const view = $('view');
+// スワイプで切り替えるため（swipe.js）
+export const tabs = {
+  ids: () => CATS.map(c => c.id),
+  current: () => tab,
+  preview(id, box) {
+    const keep = tab;
+    tab = id;
+    drawList(box);
+    tab = keep;
+  },
+  select: selectTab,
+};
+
+function drawList(view) {
+  const shown = items.filter(i => i.cat === tab && !i.cleared);
+  const todo = shown.filter(i => !i.doneAt);
+  const done = shown.filter(i => i.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   view.replaceChildren();
   if (todo.length) {
     view.append(el('div', { className: 'card' }, ...todo.map(row)));

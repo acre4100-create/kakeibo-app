@@ -242,18 +242,43 @@ function ensureCurrent() {
 
 /* ---------- rendering ---------- */
 
-const $view = document.getElementById('kk-view');
+let $view = document.getElementById('kk-view'); // いま描く先
 const $top = document.getElementById('kk-top');
 const $dlg = document.getElementById('kk-dlg');
 
 export function render() {
   ensureCurrent();
   document.querySelectorAll('#kk-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === S.ui.tab)));
+  renderTop();
+  drawTab();
+}
+
+const TABS = { month: renderMonth, split: renderSplit, pages: renderPages, settings: renderSettings };
+function drawTab() {
   $view.replaceChildren();
   $view.classList.toggle('single', S.ui.tab !== 'month');
-  renderTop();
-  ({ month: renderMonth, split: renderSplit, pages: renderPages, settings: renderSettings })[S.ui.tab]();
+  TABS[S.ui.tab]();
 }
+
+function selectTab(id) {
+  S.ui.tab = id;
+  save();
+  render();
+  window.scrollTo(0, 0);
+}
+
+// スワイプで切り替えるため（swipe.js）
+export const tabs = {
+  ids: () => Object.keys(TABS),
+  current: () => S.ui.tab,
+  preview(id, box) {
+    const keep = [$view, S.ui.tab];
+    [$view, S.ui.tab] = [box, id];
+    drawTab();
+    [$view, S.ui.tab] = keep;
+  },
+  select: selectTab,
+};
 
 function renderTop() {
   const keys = Object.keys(S.pages).sort().reverse();
@@ -301,7 +326,7 @@ function renderMonth() {
 
   // income
   const incomes = page.items.filter(i => i.kind === 'income');
-  left.append(h('div', { class: 'sectiontitle' }, '収入'));
+  left.append(h('div', { class: 'sectiontitle' }, '収入', h('span', { class: 'hint' }, '名前を押すと編集')));
   left.append(h('div', { class: 'card group' }, h('div', { class: 'rows' }, incomes.map(i => itemRow(page, i, true)))));
 
   // expense groups
@@ -363,9 +388,10 @@ function itemRow(page, item, isIncome) {
     }, item.done ? '✓' : ''),
     p ? h('span', { class: 'dot', style: `background:${p.color}` }) : null,
     h('div', { class: 'body' },
-      h('div', { class: 'line' }, h('div', { class: 'name' }, item.name), amt),
-      tags.length ? h('div', { class: 'tag' }, tags.join('・')) : null),
-    h('button', { class: 'iconbtn', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => openItemDialog(page, item) }, '…'),
+      h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => openItemDialog(page, item) },
+        h('span', { class: 'name' }, item.name),
+        tags.length ? h('span', { class: 'tag' }, tags.join('・')) : null),
+      amt),
   );
 }
 
@@ -688,6 +714,4 @@ function openTemplateDialog(t, kind) {
   ]);
 }
 
-document.querySelectorAll('#kk-tabs button').forEach(b => b.addEventListener('click', () => {
-  S.ui.tab = b.dataset.tab; save(); render(); window.scrollTo(0, 0);
-}));
+document.querySelectorAll('#kk-tabs button').forEach(b => b.addEventListener('click', () => selectTab(b.dataset.tab)));
