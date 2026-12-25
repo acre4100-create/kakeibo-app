@@ -307,8 +307,16 @@ function renderTop() {
   const sel = h('select', {
     class: 'pagesel', 'aria-label': 'ページを選ぶ',
     onchange: e => { S.ui.current = e.target.value; save(); render(); },
-  }, keys.map(k => h('option', { value: k, selected: k === S.ui.current }, pageLabel(k) + 'の支払い')));
+  }, keys.map(k => h('option', { value: k, selected: k === S.ui.current }, pageLabel(k))));
   $top.append(h('h1', null, sel), h('div', { class: 'period' }, '期間 ' + periodText(S.ui.current)));
+  // 消し込みは下のほうの項目でもするので、残りの金額はスクロールしても見える上の段に出す
+  if (S.ui.tab === 'month' && currentPage()) {
+    const t = totals(currentPage());
+    const now = t.income - (t.expense - t.unpaid); // 全部消し込むと「今月の余り」と同じになる
+    $top.append(h('div', { class: 'now', role: 'status' },
+      h('div', null, 'いまの残り ', h('b', { class: now < 0 ? 'neg' : '' }, yen(now))),
+      h('div', null, `未払い ${yen(t.unpaid)}`)));
+  }
 }
 
 function noPage() {
