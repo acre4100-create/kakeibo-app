@@ -26,6 +26,7 @@ let history;
 reload();
 let tab = (catOf(localStorage.getItem(TAB_KEY)) || CATS[0]).id;
 let editing = false; // 右上の「編集」を押してから「完了」まで。項目を押すと編集の画面が開く
+let openId = null; // メモと候補を開いている項目
 let editingId = null;
 let editingCat = tab;
 
@@ -180,6 +181,7 @@ function catButtons(selected, onpick, counts) {
 function selectTab(id) {
   tab = id;
   editing = false;
+  openId = null;
   try { localStorage.setItem(TAB_KEY, id); } catch (e) { console.error(e); }
   render();
   window.scrollTo(0, 0);
@@ -245,20 +247,35 @@ function optionRow(o) {
 
 function row(item) {
   const done = !!item.doneAt;
+  const line = el('div', { className: 'row' + (done ? ' done' : '') });
   const label = el('span', { className: 'label' }, item.name);
-  const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => (editing ? openEdit : toggleItem)(item.id) },
-    editing ? el('span', { className: 'mark pen' }, icon('pencil')) : el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''), label);
   if (editing) {
-    toggle.setAttribute('aria-label', item.name + 'を編集');
-  } else {
-    toggle.setAttribute('role', 'checkbox');
-    toggle.setAttribute('aria-checked', String(done));
+    const edit = el('button', { type: 'button', className: 'toggle', onclick: () => openEdit(item.id) },
+      el('span', { className: 'mark pen' }, icon('pencil')), label);
+    edit.setAttribute('aria-label', item.name + 'を編集');
+    line.append(edit);
+    return line;
   }
-  const line = el('div', { className: 'row' + (done ? ' done' : '') }, toggle);
-  if (done) return line;
-  if (item.memo) label.append(el('span', { className: 'note' }, item.memo));
-  if (!item.options) return line;
-  return el('div', {}, line, el('div', { className: 'cands' }, ...item.options.map(optionRow)));
+  const check = el('button', { type: 'button', className: 'toggle', onclick: () => toggleItem(item.id) },
+    el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''));
+  check.setAttribute('role', 'checkbox');
+  check.setAttribute('aria-checked', String(done));
+  line.append(check);
+  if (!item.memo && !item.options) {
+    check.append(label);
+    return line;
+  }
+  // メモや候補があるものは、丸で買った印を付け、名前で中身を開く
+  const open = item.id === openId;
+  check.classList.add('only');
+  check.setAttribute('aria-label', item.name);
+  const name = el('button', { type: 'button', className: 'open', onclick: () => { openId = open ? null : item.id; render(); } },
+    label, el('span', { className: 'arrow', ariaHidden: 'true' }, '›'));
+  name.setAttribute('aria-expanded', String(open));
+  line.append(name);
+  if (!open) return line;
+  return el('div', {}, line, el('div', { className: 'cands' },
+    item.memo ? el('div', { className: 'memo' }, item.memo) : '', ...(item.options || []).map(optionRow)));
 }
 
 export function render() {
