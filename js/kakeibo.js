@@ -1,7 +1,7 @@
 /*
  * 家計簿。保存キーとデータの形は、最初の版から変えていない（入力済みの金額をそのまま使うため）。
  */
-import { app, uid, dayKey, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
+import { app, uid, dayKey, writeStore, showBar, closeOnBackdrop, yen, icon } from './util.js';
 import { isBankDay } from './holidays.js';
 
 export const STORE_KEY = 'kakeibo.v1';
@@ -258,13 +258,15 @@ function ensureCurrent() {
 let $view = document.getElementById('kk-view'); // いま描く先
 const $top = document.getElementById('kk-top');
 const $dlg = document.getElementById('kk-dlg');
+const $edit = document.getElementById('kk-edit');
+let editing = false; // 「編集」を押してから「完了」まで。項目を押すと編集の画面が開く
 
 export function render() {
   ensureCurrent();
   document.querySelectorAll('#kk-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === S.ui.tab)));
   renderTop();
   // 「振り分け」で見出しを止める位置。中身を消してから測るとスクロールの位置が戻ってしまうので、描く前に測る
-  $view.style.setProperty('--headtop', `${$top.parentElement.offsetHeight}px`);
+  $view.style.setProperty('--headtop', `${$top.closest('.top').offsetHeight}px`);
   drawTab();
 }
 
@@ -277,6 +279,7 @@ function drawTab() {
 
 function selectTab(id) {
   S.ui.tab = id;
+  editing = false;
   save();
   render();
   window.scrollTo(0, 0);
@@ -286,10 +289,10 @@ function selectTab(id) {
 export const tabs = {
   neighbor: step => Object.keys(TABS)[Object.keys(TABS).indexOf(S.ui.tab) + step],
   preview(id, box) {
-    const keep = [$view, S.ui.tab];
-    [$view, S.ui.tab] = [box, id];
+    const keep = [$view, S.ui.tab, editing];
+    [$view, S.ui.tab, editing] = [box, id, false];
     drawTab();
-    [$view, S.ui.tab] = keep;
+    [$view, S.ui.tab, editing] = keep;
   },
   select: selectTab,
 };
@@ -298,6 +301,9 @@ function renderTop() {
   const keys = Object.keys(S.pages).sort().reverse();
   const titles = { month: null, split: null, wallet: null, pages: 'ページ', settings: '設定' };
   $top.replaceChildren();
+  $edit.hidden = !['month', 'wallet'].includes(S.ui.tab) || !currentPage();
+  $edit.textContent = editing ? '完了' : '編集';
+  $edit.setAttribute('aria-pressed', String(editing));
   if (titles[S.ui.tab]) {
     $top.append(h('h1', null, titles[S.ui.tab]));
     return;
@@ -340,7 +346,7 @@ function renderMonth() {
 
   // income
   const incomes = page.items.filter(i => i.kind === 'income');
-  left.append(h('div', { class: 'sectiontitle' }, '収入', h('span', { class: 'hint' }, '名前を押すと編集')));
+  left.append(h('div', { class: 'sectiontitle' }, '収入'));
   left.append(h('div', { class: 'card group' }, h('div', { class: 'rows' }, incomes.map(i => itemRow(page, i, true)))));
 
   // expense groups
@@ -402,11 +408,12 @@ function itemRow(page, item, isIncome, planned = false) {
   // 1段に収めるため、「2年に1回・3月（次は…）」は「2年に1回」だけにする
   if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel.split('・')[0]);
   if (!item.templateId && !planned) tags.push('今月だけ');
+  const open = () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item));
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
-    isIncome ? null : checkButton(item),
+    editing ? h('button', { class: 'check pen', type: 'button', 'aria-label': item.name + 'を編集', onclick: open }, icon('pencil')) : (isIncome ? null : checkButton(item)),
     p ? h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }) : null,
     h('div', { class: 'body' },
-      h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item)) },
+      h('div', { class: 'what', onclick: editing ? open : null },
         h('span', { class: 'name' }, item.name),
         tags.length ? h('span', { class: 'tag' }, tags.join('・')) : null),
       amt),
@@ -835,4 +842,5 @@ function openTemplateDialog(t, kind) {
   ]);
 }
 
+$edit.addEventListener('click', () => { editing = !editing; render(); });
 document.querySelectorAll('#kk-tabs button').forEach(b => b.addEventListener('click', () => selectTab(b.dataset.tab)));

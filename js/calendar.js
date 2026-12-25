@@ -2,7 +2,7 @@
  * カレンダー。予定のほかに、TODOの期限、給料日と引き落とし、買ったものを日付ごとに並べる。
  * ここで保存するのは予定だけで、ほかは各画面のデータをそのつど読む。
  */
-import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
+import { app, uid, el, dayKey, isDayKey, readStore, writeStore, showBar, closeOnBackdrop, yen, icon } from './util.js';
 import { makeWheel } from './wheel.js';
 import { holidayName } from './holidays.js';
 import * as todo from './todo.js';
@@ -210,17 +210,6 @@ function cell(key, ym, d, picked, week, lane) {
     d.paid.length && `支払い${d.paid.length}件${due ? '（これから）' : ''}`, d.bought.length && `買い物${d.bought.length}件`];
   b.setAttribute('aria-label', says.filter(Boolean).join('、'));
   return b;
-}
-
-function icon(name, cls = '') {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  const use = document.createElementNS(ns, 'use');
-  use.setAttribute('href', '#i-' + name);
-  svg.setAttribute('class', ('icon ' + cls).trim());
-  svg.setAttribute('aria-hidden', 'true');
-  svg.append(use);
-  return svg;
 }
 
 /* ---------- 選んだ日の中身 ---------- */
