@@ -2,6 +2,10 @@
 .kk { --radius: 14px; font-size: 16px; }
 .kk .top { padding-bottom: 8px; }
 .kk .top h1 { margin: 0; }
+.kk .headline { display: flex; align-items: center; gap: 8px; }
+.kk #kk-top { flex: 1; min-width: 0; }
+.kk #kk-edit { flex: none; border: 1px solid var(--ring); border-radius: 10px; background: none; color: var(--accent-ink); padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.kk #kk-edit[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .kk .period { color: var(--sub); font-size: 13px; margin-top: 2px; }
 .kk select.pagesel { width: auto; font-size: 20px; font-weight: 700; border: none; background: transparent; padding: 0; }
 .kk .tabs { display: flex; gap: 2px; padding: 3px; margin-top: 8px; border-radius: 11px; background: var(--line); }
@@ -43,13 +47,12 @@ dialog.kk { padding: 0; }
 }
 .kk .row .name { flex: 1; min-width: 0; }
 .kk .row .tag { font-size: 11px; color: var(--sub); display: block; }
-.kk .row:has(.edit) { padding-top: 0; padding-bottom: 0; }
-/* 名前と補足の全体が編集のボタンで、その1段目の右に金額の欄を重ねる */
+.kk .row:has(.what) { padding-top: 0; padding-bottom: 0; }
+/* 名前と補足を2段に置き、その1段目の右に金額の欄を重ねる */
 .kk .body { flex: 1; min-width: 0; position: relative; }
-.kk .edit { display: block; width: 100%; padding: 10px 0; background: none; border: none; text-align: left; }
-.kk .edit .name { display: block; padding-right: 88px; line-height: 22px; }
+.kk .what { padding: 10px 0; }
+.kk .what .name { display: block; padding-right: 88px; line-height: 22px; }
 .kk .body .amt { position: absolute; right: -7px; top: 6px; height: 30px; } /* -7px = 欄の内側の余白と枠。数字の右端を合計とそろえる */
-.kk .sectiontitle .hint { float: right; font-weight: 400; font-size: 12px; }
 /* 補足は金額の下まで使って、いつも1段にする */
 .kk .body .tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kk .row.done .name, .kk .row.done .amt { color: var(--sub); text-decoration: line-through; }
@@ -59,6 +62,9 @@ dialog.kk { padding: 0; }
   display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff;
 }
 .kk .row.done .check { background: var(--good); border-color: var(--good); }
+/* 「編集」を押している間は、消し込みの丸を鉛筆に替える */
+.kk .check.pen, .kk .row.done .check.pen { border: none; background: none; color: var(--accent-ink); }
+.kk .pen .icon { width: 22px; height: 22px; }
 .kk .dot { box-shadow: 0 0 0 1px var(--ring); /* 黒っぽい色の丸も見えるように */ width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; display: inline-block; }
 .kk .amt {
   flex: none; width: 96px; text-align: right; border: 1px solid transparent; border-radius: 8px;

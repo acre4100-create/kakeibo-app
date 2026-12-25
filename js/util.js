@@ -19,6 +19,18 @@ export function el(tag, props, ...children) {
   return node;
 }
 
+// index.html の先頭に置いた線画の絵
+export function icon(name, cls = '') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.setAttribute('class', ('icon ' + cls).trim());
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(use);
+  return svg;
+}
+
 export function readStore(key) {
   try {
     return JSON.parse(localStorage.getItem(key)) || {};
