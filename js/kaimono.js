@@ -2,7 +2,7 @@
  * 買い物メモ — 単体の買い物メモ（kaimono/）と同じ中身。保存キーは分けている。
  * 違いは、買ったものを片づけてもカレンダー用に記録（cleared）を残すことと、「その他」にメモと候補を付けられること。
  */
-import { app, uid, el, readStore, writeStore, showBar, closeOnBackdrop, yen } from './util.js';
+import { app, uid, el, readStore, writeStore, showBar, closeOnBackdrop, yen, icon } from './util.js';
 
 export const STORE_KEY = 'kakeibo.kaimono';
 const TAB_KEY = 'kakeibo.kaimono.tab';
@@ -25,6 +25,7 @@ let items;
 let history;
 reload();
 let tab = (catOf(localStorage.getItem(TAB_KEY)) || CATS[0]).id;
+let editing = false; // 右上の「編集」を押してから「完了」まで。項目を押すと編集の画面が開く
 let editingId = null;
 let editingCat = tab;
 
@@ -178,6 +179,7 @@ function catButtons(selected, onpick, counts) {
 
 function selectTab(id) {
   tab = id;
+  editing = false;
   try { localStorage.setItem(TAB_KEY, id); } catch (e) { console.error(e); }
   render();
   window.scrollTo(0, 0);
@@ -238,25 +240,21 @@ function optionRow(o) {
     el('span', { className: 'price' }, o.price === null ? '' : yen(o.price)),
   ];
   if (!o.url) return el('div', { className: 'cand' }, ...parts);
-  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  mark.setAttribute('class', 'icon');
-  mark.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '#i-open');
-  mark.append(use);
-  return el('a', { className: 'cand', href: o.url, target: '_blank', rel: 'noopener noreferrer' }, ...parts, mark);
+  return el('a', { className: 'cand', href: o.url, target: '_blank', rel: 'noopener noreferrer' }, ...parts, icon('open'));
 }
 
 function row(item) {
   const done = !!item.doneAt;
   const label = el('span', { className: 'label' }, item.name);
-  const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => toggleItem(item.id) },
-    el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''), label);
-  toggle.setAttribute('role', 'checkbox');
-  toggle.setAttribute('aria-checked', String(done));
-  const more = el('button', { type: 'button', className: 'more', onclick: () => openEdit(item.id) }, '…');
-  more.setAttribute('aria-label', item.name + 'を編集');
-  const line = el('div', { className: 'row' + (done ? ' done' : '') }, toggle, more);
+  const toggle = el('button', { type: 'button', className: 'toggle', onclick: () => (editing ? openEdit : toggleItem)(item.id) },
+    editing ? el('span', { className: 'mark pen' }, icon('pencil')) : el('span', { className: 'mark', ariaHidden: 'true' }, done ? '✓' : ''), label);
+  if (editing) {
+    toggle.setAttribute('aria-label', item.name + 'を編集');
+  } else {
+    toggle.setAttribute('role', 'checkbox');
+    toggle.setAttribute('aria-checked', String(done));
+  }
+  const line = el('div', { className: 'row' + (done ? ' done' : '') }, toggle);
   if (done) return line;
   if (item.memo) label.append(el('span', { className: 'note' }, item.memo));
   if (!item.options) return line;
@@ -269,6 +267,12 @@ export function render() {
   for (const i of items) if (!i.doneAt) counts[i.cat] = (counts[i.cat] || 0) + 1;
   $('tabs').replaceChildren(...catButtons(tab, selectTab, counts));
 
+  const empty = !items.some(i => i.cat === tab && !i.cleared);
+  if (empty) editing = false;
+  $('editmode').hidden = empty;
+  $('editmode').textContent = editing ? '完了' : '編集';
+  $('editmode').setAttribute('aria-pressed', String(editing));
+
   renderChips();
   drawList($('view'));
 }
@@ -277,10 +281,10 @@ export function render() {
 export const tabs = {
   neighbor: step => CATS[CATS.findIndex(c => c.id === tab) + step]?.id,
   preview(id, box) {
-    const keep = tab;
-    tab = id;
+    const keep = [tab, editing];
+    [tab, editing] = [id, false];
     drawList(box);
-    tab = keep;
+    [tab, editing] = keep;
   },
   select: selectTab,
 };
@@ -338,6 +342,8 @@ function openEdit(id) {
   drawEditCat();
   $('dlg').showModal();
 }
+
+$('editmode').addEventListener('click', () => { editing = !editing; render(); });
 
 $('add').addEventListener('submit', e => {
   e.preventDefault();

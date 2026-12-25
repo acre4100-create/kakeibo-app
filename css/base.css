@@ -51,6 +51,12 @@ button { cursor: pointer; touch-action: manipulation; }
 }
 .top > *, .view > * { max-width: 600px; margin-left: auto; margin-right: auto; }
 h1 { font-size: 20px; margin-top: 0; margin-bottom: 10px; }
+/* 題名と、右上の「編集」 */
+.headline { display: flex; align-items: center; gap: 8px; }
+.headline h1 { flex: 1; min-width: 0; }
+.editbtn { flex: none; border: 1px solid var(--ring); border-radius: 10px; background: none; color: var(--accent-ink); padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.editbtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pen .icon { width: 22px; height: 22px; }
 form.addform { display: flex; gap: 8px; }
 input, select, textarea {
   flex: 1; min-width: 0; width: 100%; padding: 11px 12px;

@@ -4,6 +4,12 @@
 #screen-kaimono .card > * + *, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
 #screen-kaimono .toggle, #buy-histlist .toggle { padding: 10px 0 10px 14px; }
 
+/* 右上の「編集」を押している間は、丸を鉛筆に替える */
+#screen-kaimono .headline { min-height: 38px; margin-bottom: 8px; }
+#screen-kaimono h1 { margin: 0; }
+#screen-kaimono .toggle { padding-right: 14px; }
+#screen-kaimono .row .mark.pen { border: none; background: none; color: var(--accent-ink); }
+
 /* 前に買ったもの。横に流して見る */
 #buy-chips { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 #buy-chips::-webkit-scrollbar { display: none; }

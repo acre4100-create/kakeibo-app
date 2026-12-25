@@ -2,10 +2,7 @@
 .kk { --radius: 14px; font-size: 16px; }
 .kk .top { padding-bottom: 8px; }
 .kk .top h1 { margin: 0; }
-.kk .headline { display: flex; align-items: center; gap: 8px; }
 .kk #kk-top { flex: 1; min-width: 0; }
-.kk #kk-edit { flex: none; border: 1px solid var(--ring); border-radius: 10px; background: none; color: var(--accent-ink); padding: 8px 14px; font-size: 14px; font-weight: 600; }
-.kk #kk-edit[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .kk .period { color: var(--sub); font-size: 13px; margin-top: 2px; }
 .kk select.pagesel { width: auto; font-size: 20px; font-weight: 700; border: none; background: transparent; padding: 0; }
 .kk .tabs { display: flex; gap: 2px; padding: 3px; margin-top: 8px; border-radius: 11px; background: var(--line); }
@@ -64,7 +61,6 @@ dialog.kk { padding: 0; }
 .kk .row.done .check { background: var(--good); border-color: var(--good); }
 /* 「編集」を押している間は、消し込みの丸を鉛筆に替える */
 .kk .check.pen, .kk .row.done .check.pen { border: none; background: none; color: var(--accent-ink); }
-.kk .pen .icon { width: 22px; height: 22px; }
 .kk .dot { box-shadow: 0 0 0 1px var(--ring); /* 黒っぽい色の丸も見えるように */ width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; display: inline-block; }
 .kk .amt {
   flex: none; width: 96px; text-align: right; border: 1px solid transparent; border-radius: 8px;
