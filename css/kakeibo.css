@@ -132,3 +132,11 @@ dialog.kk { padding: 0; }
 .kk .planform input { flex: 1; min-width: 0; }
 .kk .planform .planamt { flex: 0 0 96px; text-align: right; font-variant-numeric: tabular-nums; }
 .kk .planform .btn { flex: none; }
+
+/* 引き出したあと */
+.kk .btn.step { width: 100%; margin-top: 10px; }
+.kk .btn.step[aria-pressed="true"] { color: var(--accent-ink); }
+.kk .sectiontitle.refill { display: flex; justify-content: space-between; }
+.kk .refillform { flex-wrap: wrap; }
+.kk .refillform input:first-child { flex: 1 1 calc(100% - 104px); }
+.kk .refillform select { flex: 1; min-width: 0; }

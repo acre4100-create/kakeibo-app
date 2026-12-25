@@ -301,7 +301,7 @@ function renderTop() {
   const keys = Object.keys(S.pages).sort().reverse();
   const titles = { month: null, split: null, wallet: null, pages: 'ページ', settings: '設定' };
   $top.replaceChildren();
-  $edit.hidden = !['month', 'wallet'].includes(S.ui.tab) || !currentPage();
+  $edit.hidden = !['month', 'split', 'wallet'].includes(S.ui.tab) || !currentPage();
   $edit.textContent = editing ? '完了' : '編集';
   $edit.setAttribute('aria-pressed', String(editing));
   if (titles[S.ui.tab]) {
@@ -386,6 +386,11 @@ function groupCard(page, gid, its) {
   return card;
 }
 
+// 行の左端。ふだんは消し込みの丸、「編集」の間は鉛筆
+const leadButton = (item, open) => (editing
+  ? h('button', { class: 'check pen', type: 'button', 'aria-label': item.name + 'を編集', onclick: open }, icon('pencil'))
+  : checkButton(item));
+
 function checkButton(item) {
   return h('button', {
     class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
@@ -410,7 +415,7 @@ function itemRow(page, item, isIncome, planned = false) {
   if (!item.templateId && !planned) tags.push('今月だけ');
   const open = () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item));
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
-    editing ? h('button', { class: 'check pen', type: 'button', 'aria-label': item.name + 'を編集', onclick: open }, icon('pencil')) : (isIncome ? null : checkButton(item)),
+    isIncome && !editing ? null : leadButton(item, open),
     p ? h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }) : null,
     h('div', { class: 'body' },
       h('div', { class: 'what', onclick: editing ? open : null },
@@ -442,8 +447,7 @@ function withdrawCard(t) {
 // 口座に残した額のうち、まだ消し込んでいない分
 const unpaidInBank = page => page.items.filter(i => i.kind === 'expense' && i.placeId === S.places[0].id && !i.done).reduce((a, i) => a + i.amount, 0);
 
-// showUnpaid: 口座の行に「未払い」を添える（「振り分け」の画面だけ）
-function splitCard(page, t, showUnpaid = false) {
+function splitCard(page, t) {
   const card = h('div', { class: 'card' });
   card.append(h('div', { class: 'muted', style: 'margin-bottom:4px' }, '給料日の振り分け'));
   const remId = S.settings.remainderPlaceId;
@@ -456,7 +460,7 @@ function splitCard(page, t, showUnpaid = false) {
       h('div', { class: 'name' }, p.name,
         p.id === remId && extra ? h('small', null, `支出 ${yen(v)} ＋ 余り ${yen(extra)}`) : (p.note ? h('small', null, p.note) : null)),
       h('div', { class: 'val' + (v + extra < 0 ? ' neg' : '') }, yen(v + extra),
-        showUnpaid && p === S.places[0] ? h('div', { class: 'unpaid' }, `未払い ${yen(unpaidInBank(page))}`) : null)));
+        p === S.places[0] ? h('div', { class: 'unpaid' }, `未払い ${yen(unpaidInBank(page))}`) : null)));
   }
   if (t.byPlace['']) {
     card.append(h('div', { class: 'splitrow' }, h('div', { class: 'name' }, '置き場所なし'), h('div', { class: 'val' }, yen(t.byPlace['']))));
@@ -464,12 +468,78 @@ function splitCard(page, t, showUnpaid = false) {
   return card;
 }
 
+// 名前・補足・金額だけの行。金額はその場では書き換えない
+function plainRow(item, tag, open) {
+  return h('div', { class: 'row' + (item.done ? ' done' : '') }, leadButton(item, open),
+    h('div', { class: 'name', onclick: editing ? open : null }, item.name, h('span', { class: 'tag' }, tag)),
+    h('div', { class: 'amt' }, yen(item.amount)));
+}
+
+/* ---------- 引き出したあと ---------- */
+
+/*
+ * - page.withdrawn = { amount, at }: 実際に引き出した額。あとで項目を直しても、この額は変えない
+ * - page.refills = [{ id, name, amount, from, done, doneAt }]: デビットで買ったものなど、財布（from）から口座に入金して戻す分。
+ *   買ったものは財布のお金の使い道なので、家計簿の支出や引き出し額には足さない
+ */
+function withdrawStep(page, t) {
+  const { v } = withdrawal(t);
+  const w = page.withdrawn;
+  const button = h('button', {
+    class: 'btn step', type: 'button', 'aria-pressed': String(!!w),
+    onclick: () => { page.withdrawn = w ? null : { amount: v, at: new Date().toISOString() }; save(); render(); },
+  }, w ? '✓ 引き出し済み' : '引き出した');
+  if (!w) {
+    const card = withdrawCard(t);
+    if (v > 0) card.append(button);
+    return card;
+  }
+  const at = new Date(w.at);
+  const diff = w.amount - v;
+  return h('div', { class: 'card withdraw' },
+    h('div', { class: 'lbl' }, `引き出した額（${at.getMonth() + 1}/${at.getDate()}）`),
+    h('div', { class: 'big' }, yen(w.amount)),
+    diff ? h('div', { class: 'muted' }, `そのあとの変更で、引き出し額の計算は ${yen(v)} になっています（${yen(Math.abs(diff))} ${diff > 0 ? '多く' : '少なく'}引き出しています）`) : null,
+    button);
+}
+
+const walletSelect = from => h('select', { 'aria-label': 'どこから入金する' },
+  S.places.slice(1).map(p => h('option', { value: p.id, selected: p.id === (from || S.settings.remainderPlaceId) }, p.name + 'から')));
+
+function refillRows(page, list) {
+  return h('div', { class: 'card group' }, h('div', { class: 'rows' },
+    list.map(r => plainRow(r, `${place(r.from)?.name || '財布'}から`, () => openRefillDialog(page, r)))));
+}
+
+function refillSection(page) {
+  const list = page.refills || [];
+  const due = list.filter(r => !r.done).reduce((a, r) => a + r.amount, 0);
+  const name = h('input', { type: 'text', placeholder: '買ったもの', 'aria-label': '買ったもの', maxlength: '100', enterkeyhint: 'next' });
+  const amount = h('input', { type: 'text', inputmode: 'numeric', placeholder: '¥0', 'aria-label': '入金する金額', class: 'planamt' });
+  const from = walletSelect();
+  return [
+    h('div', { class: 'sectiontitle refill' }, '口座に入金する分', h('span', { class: 'unpaid' }, `あと ${yen(due)}`)),
+    list.length ? refillRows(page, list) : null,
+    h('form', {
+      class: 'planform refillform', autocomplete: 'off',
+      onsubmit: e => {
+        e.preventDefault();
+        if (!toInt(amount.value)) { (name.value.trim() ? amount : name).focus(); return; }
+        page.refills = [...list, { id: uid(), name: name.value.trim() || '買い物', amount: toInt(amount.value), from: from.value, done: false, doneAt: null }];
+        save(); render();
+      },
+    }, name, amount, from, h('button', { class: 'btn primary', type: 'submit' }, '追加')),
+    h('p', { class: 'note' }, 'デビットで買ったら書いておき、財布から口座に入金したら丸を押します。'),
+  ].filter(Boolean);
+}
+
 function renderSplit() {
   const page = currentPage();
   if (!page) return noPage();
   const t = totals(page);
-  $view.append(withdrawCard(t));
-  $view.append(splitCard(page, t, true));
+  $view.append(withdrawStep(page, t));
+  if (page.withdrawn || page.refills?.length) $view.append(...refillSection(page));
+  $view.append(splitCard(page, t));
   const ufj = S.places[0];
   if (ufj) {
     $view.append(h('p', { class: 'note' },
@@ -485,9 +555,7 @@ function renderSplit() {
         h('span', { class: 'dot', style: `background:${shownColor(p.color)};margin-right:6px` }), p.name,
         isBank ? h('span', { class: 'unpaid' }, `未払い ${yen(unpaidInBank(page))}`) : null),
       h('div', { class: 'card group' }, h('div', { class: 'rows' },
-        its.map(i => h('div', { class: 'row' + (i.done ? ' done' : '') }, checkButton(i),
-          h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
-          h('div', { class: 'amt' }, yen(i.amount))))))));
+        its.map(i => plainRow(i, group(i.groupId)?.name || '', () => openItemDialog(page, i)))))));
   }
 }
 
@@ -497,6 +565,7 @@ function renderSplit() {
  * 財布に入る額から、財布で払うものを引いて余裕を出す。
  * - 入る額は「振り分け」の財布と同じ（財布の支出 ＋ 余り）。余りは財布の支出を引いたあとの額なので、足して戻す
  * - 決まった支出は家計簿の項目そのもの。ここで消し込むと「今月」でも済みになる
+ * - 口座に入金する分（page.refills）のうち財布から出すものも、財布から出ていくお金として引く
  * - 予定（page.plans）は財布の中だけのメモで、家計簿の合計や引き出し額には入れない
  */
 function walletOf(page) {
@@ -504,12 +573,13 @@ function walletOf(page) {
   const t = totals(page);
   const fixed = page.items.filter(i => i.kind === 'expense' && i.placeId === id);
   const plans = page.plans || [];
-  const all = [...fixed, ...plans];
+  const refills = (page.refills || []).filter(r => r.from === id);
+  const all = [...fixed, ...plans, ...refills];
   const sum = list => list.reduce((a, i) => a + i.amount, 0);
   const income = (t.byPlace[id] || 0) + t.rest;
   const left = income - sum(all.filter(i => i.done));
   const ahead = sum(all.filter(i => !i.done));
-  return { fixed, plans, income, left, ahead, spare: left - ahead };
+  return { fixed, plans, refills, income, left, ahead, spare: left - ahead };
 }
 
 function renderWallet() {
@@ -530,6 +600,7 @@ function renderWallet() {
   ];
   $view.append(...list('決まった支出', w.fixed, false).filter(Boolean));
   if (!w.fixed.length) $view.append(h('p', { class: 'note' }, `置き場所が「${place(S.settings.remainderPlaceId)?.name || '財布'}」の支出が、ここに出ます。`));
+  if (w.refills.length) $view.append(h('div', { class: 'sectiontitle' }, '口座に入金する分'), refillRows(page, w.refills));
   $view.append(...list('予定の支出', w.plans, true).filter(Boolean));
 
   const name = h('input', { type: 'text', placeholder: '例: 飲み会', 'aria-label': '予定の名前', maxlength: '100', enterkeyhint: 'next' });
@@ -547,23 +618,29 @@ function renderWallet() {
   $view.append(h('p', { class: 'note' }, '予定の支出は、この画面だけのメモです。「今月」の合計や引き出し額には入りません。'));
 }
 
-function openPlanDialog(page, plan) {
-  const name = h('input', { type: 'text', value: plan.name });
-  const amount = h('input', { type: 'text', inputmode: 'numeric', value: plan.amount || '', placeholder: '0' });
+// 家計簿の項目ではないもの（財布の予定、口座に入金する分）の編集
+const openPlanDialog = (page, plan) => openMemoDialog(page, 'plans', plan, '予定の支出');
+const openRefillDialog = (page, refill) => openMemoDialog(page, 'refills', refill, '口座に入金する分');
+function openMemoDialog(page, key, memo, title) {
+  const name = h('input', { type: 'text', value: memo.name });
+  const amount = h('input', { type: 'text', inputmode: 'numeric', value: memo.amount || '', placeholder: '0' });
+  const from = key === 'refills' ? walletSelect(memo.from) : null;
   openDialog([
-    h('h2', null, '予定の支出'),
+    h('h2', null, title),
     h('label', { class: 'field' }, h('span', null, '名前'), name),
     h('label', { class: 'field' }, h('span', null, '金額（円）'), amount),
+    from ? h('label', { class: 'field' }, h('span', null, 'どこから入金する'), from) : null,
     h('div', { class: 'btnrow' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => {
         if (!name.value.trim()) { name.focus(); return; }
-        plan.name = name.value.trim(); plan.amount = toInt(amount.value);
+        memo.name = name.value.trim(); memo.amount = toInt(amount.value);
+        if (from) memo.from = from.value;
         save(); closeDialog(); render();
       } }, '保存'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => {
-        page.plans = page.plans.filter(x => x.id !== plan.id);
+        page[key] = page[key].filter(x => x.id !== memo.id);
         save(); closeDialog(); render();
-        showBar(`「${plan.name}」を消しました`, '元に戻す', () => { page.plans.push(plan); const ok = save(); app.refresh(); return ok; });
+        showBar(`「${memo.name}」を消しました`, '元に戻す', () => { page[key].push(memo); const ok = save(); app.refresh(); return ok; });
       } }, '削除'),
       h('button', { class: 'btn', type: 'button', onclick: closeDialog }, 'キャンセル')),
   ]);
