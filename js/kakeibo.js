@@ -263,6 +263,8 @@ export function render() {
   ensureCurrent();
   document.querySelectorAll('#kk-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === S.ui.tab)));
   renderTop();
+  // 「振り分け」で見出しを止める位置。中身を消してから測るとスクロールの位置が戻ってしまうので、描く前に測る
+  $view.style.setProperty('--headtop', `${$top.parentElement.offsetHeight}px`);
   drawTab();
 }
 
@@ -307,16 +309,8 @@ function renderTop() {
   const sel = h('select', {
     class: 'pagesel', 'aria-label': 'ページを選ぶ',
     onchange: e => { S.ui.current = e.target.value; save(); render(); },
-  }, keys.map(k => h('option', { value: k, selected: k === S.ui.current }, pageLabel(k))));
+  }, keys.map(k => h('option', { value: k, selected: k === S.ui.current }, pageLabel(k) + 'の支払い')));
   $top.append(h('h1', null, sel), h('div', { class: 'period' }, '期間 ' + periodText(S.ui.current)));
-  // 消し込みは下のほうの項目でもするので、残りの金額はスクロールしても見える上の段に出す
-  if (S.ui.tab === 'month' && currentPage()) {
-    const t = totals(currentPage());
-    const now = t.income - (t.expense - t.unpaid); // 全部消し込むと「今月の余り」と同じになる
-    $top.append(h('div', { class: 'now', role: 'status' },
-      h('div', null, 'いまの残り ', h('b', { class: now < 0 ? 'neg' : '' }, yen(now))),
-      h('div', null, `未払い ${yen(t.unpaid)}`)));
-  }
 }
 
 function noPage() {
@@ -386,6 +380,13 @@ function groupCard(page, gid, its) {
   return card;
 }
 
+function checkButton(item) {
+  return h('button', {
+    class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
+    onclick: () => { item.done = !item.done; item.doneAt = item.done ? new Date().toISOString() : null; save(); render(); },
+  }, item.done ? '✓' : '');
+}
+
 function itemRow(page, item, isIncome, planned = false) {
   const p = place(item.placeId);
   const amt = h('input', {
@@ -402,10 +403,7 @@ function itemRow(page, item, isIncome, planned = false) {
   if (item.cycleLabel && item.cycleLabel !== '毎月') tags.push(item.cycleLabel.split('・')[0]);
   if (!item.templateId && !planned) tags.push('今月だけ');
   return h('div', { class: 'row' + (item.done ? ' done' : '') },
-    isIncome ? null : h('button', {
-      class: 'check', type: 'button', 'aria-label': item.done ? '消し込みを戻す' : '消し込み',
-      onclick: () => { item.done = !item.done; item.doneAt = item.done ? new Date().toISOString() : null; save(); render(); },
-    }, item.done ? '✓' : ''),
+    isIncome ? null : checkButton(item),
     p ? h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }) : null,
     h('div', { class: 'body' },
       h('button', { class: 'edit', type: 'button', 'aria-label': item.name + 'を編集', onclick: () => (planned ? openPlanDialog(page, item) : openItemDialog(page, item)) },
@@ -434,7 +432,11 @@ function withdrawCard(t) {
     frac ? h('div', { class: 'muted' }, `端数 ${yen(frac)} は${bank ? bank.name.replace(/に残す$/, '') : '口座'}に残ります`) : null);
 }
 
-function splitCard(page, t) {
+// 口座に残した額のうち、まだ消し込んでいない分
+const unpaidInBank = page => page.items.filter(i => i.kind === 'expense' && i.placeId === S.places[0].id && !i.done).reduce((a, i) => a + i.amount, 0);
+
+// showUnpaid: 口座の行に「未払い」を添える（「振り分け」の画面だけ）
+function splitCard(page, t, showUnpaid = false) {
   const card = h('div', { class: 'card' });
   card.append(h('div', { class: 'muted', style: 'margin-bottom:4px' }, '給料日の振り分け'));
   const remId = S.settings.remainderPlaceId;
@@ -446,7 +448,8 @@ function splitCard(page, t) {
       h('span', { class: 'dot', style: `background:${shownColor(p.color)}` }),
       h('div', { class: 'name' }, p.name,
         p.id === remId && extra ? h('small', null, `支出 ${yen(v)} ＋ 余り ${yen(extra)}`) : (p.note ? h('small', null, p.note) : null)),
-      h('div', { class: 'val' + (v + extra < 0 ? ' neg' : '') }, yen(v + extra))));
+      h('div', { class: 'val' + (v + extra < 0 ? ' neg' : '') }, yen(v + extra),
+        showUnpaid && p === S.places[0] ? h('div', { class: 'unpaid' }, `未払い ${yen(unpaidInBank(page))}`) : null)));
   }
   if (t.byPlace['']) {
     card.append(h('div', { class: 'splitrow' }, h('div', { class: 'name' }, '置き場所なし'), h('div', { class: 'val' }, yen(t.byPlace['']))));
@@ -459,21 +462,25 @@ function renderSplit() {
   if (!page) return noPage();
   const t = totals(page);
   $view.append(withdrawCard(t));
-  $view.append(splitCard(page, t));
+  $view.append(splitCard(page, t, true));
   const ufj = S.places[0];
   if (ufj) {
     $view.append(h('p', { class: 'note' },
       `給料日に「${ufj.name}」の金額を口座に残し、残りを各財布・置き場所へ移します。今月の余りは設定で選んだ「${place(S.settings.remainderPlaceId)?.name || '—'}」に足しています。`));
   }
-  // per place breakdown
+  // 置き場所ごとの内訳
   for (const p of S.places) {
     const its = page.items.filter(i => i.kind === 'expense' && i.placeId === p.id);
     if (!its.length) continue;
-    $view.append(h('div', { class: 'sectiontitle' }, h('span', { class: 'dot', style: `background:${shownColor(p.color)};margin-right:6px` }), p.name));
-    $view.append(h('div', { class: 'card group' }, h('div', { class: 'rows' },
-      its.map(i => h('div', { class: 'row' + (i.done ? ' done' : '') },
-        h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
-        h('div', { class: 'amt' }, yen(i.amount)))))));
+    const isBank = p === ufj;
+    $view.append(h('section', null,
+      h('div', { class: 'sectiontitle' + (isBank ? ' bank' : '') },
+        h('span', { class: 'dot', style: `background:${shownColor(p.color)};margin-right:6px` }), p.name,
+        isBank ? h('span', { class: 'unpaid' }, `未払い ${yen(unpaidInBank(page))}`) : null),
+      h('div', { class: 'card group' }, h('div', { class: 'rows' },
+        its.map(i => h('div', { class: 'row' + (i.done ? ' done' : '') }, checkButton(i),
+          h('div', { class: 'name' }, i.name, h('span', { class: 'tag' }, group(i.groupId)?.name || '')),
+          h('div', { class: 'amt' }, yen(i.amount))))))));
   }
 }
 

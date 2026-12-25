@@ -3,14 +3,7 @@
 .kk .top { padding-bottom: 8px; }
 .kk .top h1 { margin: 0; }
 .kk .period { color: var(--sub); font-size: 13px; margin-top: 2px; }
-/* 題名と期間の右に重ねる。上の段の高さは、ほかのタブと同じままにする */
-#kk-top { position: relative; }
-.kk .now { position: absolute; right: 0; top: 0; text-align: right; color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
-.kk .now > :first-child { line-height: 27px; }
-.kk .now b { color: var(--accent-ink); font-size: 18px; }
-.kk .now b.neg { color: var(--danger); }
 .kk select.pagesel { width: auto; font-size: 20px; font-weight: 700; border: none; background: transparent; padding: 0; }
-@media (max-width: 359px) { .kk select.pagesel { font-size: 18px; } .kk .now { font-size: 11px; } .kk .now b { font-size: 16px; } }
 .kk .tabs { display: flex; gap: 2px; padding: 3px; margin-top: 8px; border-radius: 11px; background: var(--line); }
 .kk .tabs button { flex: 1; border: none; border-radius: 8px; background: none; color: var(--sub); padding: 8px 3px; font-size: 14px; font-weight: 600; }
 .kk .tabs button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
@@ -88,7 +81,11 @@ dialog.kk { padding: 0; }
 .kk .splitrow:first-child { border-top: none; }
 .kk .splitrow .name { flex: 1; font-weight: 600; }
 .kk .splitrow .name small { display: block; font-weight: 400; color: var(--sub); font-size: 12px; }
-.kk .splitrow .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kk .splitrow .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.kk .unpaid { color: var(--accent-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 下のほうを消し込んでいる間も未払いが見えるように、口座の見出しは上の段のすぐ下に止める */
+.kk .sectiontitle.bank { position: sticky; top: var(--headtop); z-index: 1; display: flex; align-items: center; margin: 10px -4px 0; padding: 8px; background: var(--bg); }
+.kk .sectiontitle.bank .unpaid { margin-left: auto; font-size: 15px; }
 
 .kk .listrow { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .kk .listrow:first-child { border-top: none; }
