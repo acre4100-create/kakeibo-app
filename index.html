@@ -57,7 +57,10 @@
 
 <section id="screen-kaimono" hidden>
   <header class="top">
-    <h1>買い物</h1>
+    <div class="headline">
+      <h1>買い物</h1>
+      <button id="buy-editmode" class="editbtn" type="button" hidden>編集</button>
+    </div>
     <div id="buy-tabs" class="seg" role="group" aria-label="分類"></div>
     <form id="buy-add" class="addform" autocomplete="off">
       <input id="buy-name" type="text" placeholder="買うものを書く" aria-label="買うもの" enterkeyhint="done" maxlength="100">
@@ -72,7 +75,7 @@
   <header class="top">
     <div class="headline">
       <div id="kk-top"></div>
-      <button id="kk-edit" type="button" hidden>編集</button>
+      <button id="kk-edit" class="editbtn" type="button" hidden>編集</button>
     </div>
     <div id="kk-tabs" class="tabs" role="group" aria-label="家計簿の画面">
       <button data-tab="month" type="button">今月</button>

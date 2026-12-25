@@ -4,6 +4,12 @@
 #screen-kaimono .card > * + *, #buy-histlist .row + .row { border-top: 1px solid var(--line); }
 #screen-kaimono .toggle, #buy-histlist .toggle { padding: 10px 0 10px 14px; }
 
+/* 右上の「編集」を押している間は、丸を鉛筆に替える */
+#screen-kaimono .headline { min-height: 38px; margin-bottom: 8px; }
+#screen-kaimono h1 { margin: 0; }
+#screen-kaimono .toggle { padding-right: 14px; }
+#screen-kaimono .row .mark.pen { border: none; background: none; color: var(--accent-ink); }
+
 /* 前に買ったもの。横に流して見る */
 #buy-chips { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 #buy-chips::-webkit-scrollbar { display: none; }
@@ -20,7 +26,13 @@
 .toggle:disabled .plus { color: var(--good-ink); }
 
 /* 「その他」のメモと候補 */
-#screen-kaimono .note { white-space: pre-line; }
+/* 一覧では名前だけを見せ、名前を押すと下に開く */
+#screen-kaimono .toggle.only { flex: none; padding-right: 0; }
+.open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: none; text-align: left; padding: 10px 14px 10px 12px; }
+.open .label { flex: 1; }
+.arrow { flex: none; color: var(--sub); font-size: 22px; line-height: 1; transition: transform .15s; }
+.open[aria-expanded="true"] .arrow { transform: rotate(90deg); }
+.cands .memo { padding: 0 0 10px; color: var(--sub); font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
 .cands { padding: 0 14px 10px 54px; }
 .cand { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); color: var(--ink); font-size: 15px; text-decoration: none; }
 .cand .label { flex: 1; }
